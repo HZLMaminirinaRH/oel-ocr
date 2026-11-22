@@ -1,0 +1,2 @@
+{"line":1,"image":"data/lines/train/0001.png","expected":"Bonjour, le train arrive à huit heures.","target_ids":[28,15,14,10,15,21,18,101,99,12,5,99,20,18,1,9,14,99,1,18,18,9,22,5,99,53,99,8,21,9,20,99,8,5,21,18,5,19,100],"width":1200,"height":80,"status":"image chargée; OCR pas encore connecté"}
+{"line":2,"image":"data/lines/train/0002.png","expected":"Élodie prépare déjà le déjeuner.","target_ids":[76,12,15,4,9,5,99,16,18,58,16,1,18,5,99,4,58,10,53,99,12,5,99,4,58,10,5,21,14,5,18,100],"width":1200,"height":80,"status":"image chargée; OCR pas encore connecté"}
