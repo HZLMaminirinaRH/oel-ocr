@@ -1,69 +1,41 @@
 # oel-ocr
 
-**oel-ocr** est un projet expérimental visant à concevoir un moteur OCR en Rust, d’abord pour reconnaître du texte imprimé français à partir d’images de lignes, puis pour traiter des documents PDF page par page.
+Moteur OCR expérimental en Rust pur pour le texte imprimé français, conçu pour Termux (`aarch64`) sans dépendance C/C++ externe.
 
-Le projet est au début de son développement. Il ne reconnaît pas encore le texte et ne traite pas encore les PDF. Son objectif à long terme est d’évaluer un moteur conçu pour ce projet et de comparer ses résultats à ceux d’autres moteurs OCR, notamment Tesseract. Une meilleure précision n’est pas encore démontrée.
+## État actuel du projet
 
-## État actuel
+- **Fonctionnel et testé (`cargo test` : 7 tests unitaires OK)** :
+  - Lecture de manifestes TSV (`chemin_image` + tabulation + `transcription`) et normalisation Unicode NFC.
+  - Alphabet français dédié (`src/alphabet.rs`) avec identifiant `0` réservé au blanc CTC (`CTC_BLANK_ID`).
+  - Pipeline parallèle à mémoire bornée (`crossbeam-channel`, 2 travailleurs par défaut) avec écriture JSONL ordonnée.
+  - Prétraitement des lignes en niveaux de gris, hauteur normalisée à `32 px` avec conservation du ratio et pixels `f32` dans `[0.0, 1.0]`.
+  - Perte CTC explicite en log-espace (`src/ctc_loss.rs`), décodage glouton et métriques CER / WER (`src/ctc.rs`).
+  - Réseau séquentiel BiGRU + tête CTC et optimiseur Adam avec clipping global en Rust pur (`src/model.rs`), avec sauvegarde/chargement des poids (`.weights`).
+- **En cours / à renforcer** :
+  - Convergence et généralisation du modèle sur `val` et `test` (actuellement entraîné sur un petit corpus synthétique de 12 lignes ; la précision reste à améliorer avec plus de données/variété).
+- **Non encore implémenté** :
+  - Évaluation comparative chiffrée (CER, WER, temps, mémoire) face à `tesseract` sur les mêmes jeux d'images.
+  - Prise en charge des documents PDF volumineux page par page (file bornée, reprise après interruption, écriture progressive).
 
-Le prototype sait :
+## Feuille de route
 
-- lire des manifestes TSV associant les chemins d’images à leurs transcriptions;
-- normaliser et vérifier les caractères du vocabulaire français défini;
-- charger des images PNG en niveaux de gris;
-- encoder les transcriptions en identifiants de caractères, avec l’indice `0` réservé au blanc CTC;
-- répartir le chargement des images entre un nombre configurable de travailleurs;
-- écrire les résultats progressivement en JSONL, dans l’ordre du manifeste.
+1. [x] Pipeline parallèle TSV -> PNG -> JSONL ordonné et encodage CTC français.
+2. [x] Prétraitement des lignes (niveaux de gris, hauteur `32 px`, ratio conservé, normalisation).
+3. [x] Décodage glouton CTC et calcul des métriques CER / WER.
+4. [x] Génération d'un premier corpus synthétique français séparé (`train`, `val`, `test` sans chevauchement).
+5. [x] Moteur CTC et modèle BiGRU + Adam en Rust pur (entraînement, sauvegarde des poids, évaluation).
+6. [ ] Amélioration de la convergence / généralisation et comparaison objective avec Tesseract sur `val` et `test`.
+7. [ ] Prise en charge des PDF volumineux page par page.
 
-**L’OCR et l’entraînement du modèle ne sont pas encore implémentés.** Les identifiants produits dans le JSONL encodent les transcriptions attendues; ce ne sont pas des prédictions.
-
-## Compiler et lancer
-
-Installez Rust et Cargo, puis compilez :
+## Utilisation (Termux / Linux)
 
 ```bash
-cargo build --release
+# Lancer les tests unitaires
+cargo test
 
-# Lancer le prototype avec deux travailleurs et le manifeste d’entraînement :
-cargo run --release -- 2 data/lines/train.tsv data/train-check.jsonl
-# La commande prend trois arguments :
-oel-ocr <nombre\_de\_travailleurs> <annotations.tsv> <sortie.jsonl>
-# Le fichier de sortie est au format JSONL, avec un objet JSON par ligne d’image.
+# Entraîner le modèle CTC sur le jeu d'entraînement
+cargo run --release -- train 2 data/lines/train.tsv data/model.weights 60 0.008
 
-# Format des annotations
-# Chaque fichier TSV contient un chemin d’image, une tabulation, puis la transcription exacte :
-data/lines/train/0001.png	Bonjour, le train arrive à huit heures.
-data/lines/train/0002.png	Élodie prépare déjà le déjeuner.
-
-# Les images de test actuelles sont de petites images synthétiques créées pour valider le chargement et le format des données. Elles ne constituent pas un jeu de données suffisant pour entraîner un modèle utile.
-
-# Organisation des données
-
-data/
-└── lines/
-    ├── train/
-    ├── val/
-    ├── test/
-    ├── train.tsv
-    ├── val.tsv
-    └── test.tsv
-
-# Les phrases de validation et de test doivent rester distinctes des phrases utilisées pour l’entraînement, afin d’évaluer le modèle sur des exemples non vus.
-# Prochaines étapes
-# Prétraitement des images de lignes
-# Normaliser les niveaux de gris, redimensionner les images en conservant leurs proportions et préparer les entrées du modèle.
-# Enrichissement des données
-# Créer un corpus plus vaste et varié de texte imprimé français, avec des transcriptions vérifiées et des ensembles d’entraînement, de validation et de test séparés.
-# Modèle de reconnaissance
-# Concevoir et entraîner un modèle de reconnaissance de séquences avec une sortie CTC, puis implémenter le décodage des caractères prédits.
-# Évaluation
-# Mesurer les erreurs de caractères et de mots sur un jeu de test réservé, puis comparer les résultats à d’autres moteurs sur les mêmes images.
-# Traitement des documents PDF
-# Ajouter la lecture et le rendu page par page, une file de tâches bornée, la reprise après interruption et l’écriture progressive des résultats.
-# Limites actuelles
-# Aucun texte n’est encore reconnu par le programme.
-# Aucun modèle OCR n’est encore entraîné ou intégré.
-# Les PDF ne sont pas encore pris en charge.
-# Les images et annotations actuelles servent uniquement à valider le pipeline de données.
-# Licence
-# La licence du projet reste à définir.
+# Évaluer et produire un rapport JSONL avec CER et WER moyens
+cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.weights
+```

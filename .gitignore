@@ -1,3 +1,6 @@
 /target
 /pages.txt
 /resultat.jsonl
+data/*-check.jsonl
+data/*-eval.jsonl
+data/*.weights
