@@ -20,9 +20,9 @@ render_split() {
         local fname
         fname=$(printf "%04d.png" "$idx")
         local fpath="$out_dir/$fname"
-        local pt=$((26 + (idx % 5)))
+        local pt=$((25 + (idx % 6)))
         local dy=$(((idx % 5) - 2))
-        local dx=$((base_x + ((idx * step_x) % 88)))
+        local dx=$((base_x + ((idx * step_x) % 96)))
         local magick_text="${text//%/%%}"
 
         magick -size 1200x80 xc:white \
@@ -181,6 +181,18 @@ Le matin se lève sans nuage.
 Les places sont numérotées.
 Le bureau ferme à dix-huit heures.
 Un reçu est valable un mois.
+Pourquoi le train a-t-il du retard ce matin ?
+Quel guichet délivre les billets réduits ?
+Où se situe la sortie de secours ?
+Combien coûte ce trajet aller-retour ?
+Attention : travaux sur la voie 1 !
+Conseil pratique : vérifiez l'heure avant de partir.
+Note importante : conservez ce justificatif.
+Référence dossier n° 42, section B.
+Le tarif réduit s'applique dès 14 ans.
+À midi, la cantine sert un plat chaud.
+Chloé relit attentivement la consigne.
+Noël approche et la place s'illumine.
 LINES
 
 render_split "val" 28 21 << 'LINES'
@@ -229,4 +241,4 @@ La salle ouvre à neuf heures.
 Le reçu est prêt sur la table.
 LINES
 
-echo "Génération terminée : 144 train, 20 val, 20 test."
+echo "Génération terminée : 156 train, 20 val, 20 test."

@@ -12,14 +12,14 @@ Moteur OCR expérimental en Rust pur pour le texte imprimé français, conçu po
   - Perte CTC explicite en log-espace (`src/ctc_loss.rs`), décodage glouton, décodage par faisceau (`beam_decode_log_probs`) et métriques CER / WER (`src/ctc.rs`).
   - Réseau séquentiel BiGRU + tête CTC et optimiseur Adam avec clipping global en Rust pur (`src/model.rs`), avec mélange par époque, décroissance douce du taux d'apprentissage et sauvegarde/chargement des poids (`.weights`).
   - Workflow CI Rust (`.github/workflows/rust.yml`) avec `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` et `cargo build --release`.
-- **Mesures actuelles (`oel-ocr`, corpus 144 train / 20 val / 20 test, 45 époques, `lr = 0.01`, `hidden_dim = 96`, faisceau largeur 4)** :
-  - Entraînement : **315,59 s** (perte CTC moyenne de `134,6896` à `75,9858`).
-  - `train` (144 images) : **10317 ms** (`CER 0.5661`, `WER 0.8962`).
-  - `val` (20 images) : **1552 ms** (`CER 0.6797`, `WER 0.9563`).
-  - `test` (20 images) : **1485 ms** (`CER 0.6878`, `WER 0.9492`).
+- **Mesures actuelles (`oel-ocr`, corpus 156 train / 20 val / 20 test, 50 époques, `lr = 0.01`, `hidden_dim = 96`, faisceau largeur 4)** :
+  - Entraînement : **455,21 s** (perte CTC moyenne de `131,2756` à `42,7206`).
+  - `train` (156 images) : **9592 ms** (`CER 0.2789`, `WER 0.7619`).
+  - `val` (20 images) : **1156 ms** (`CER 0.3139`, `WER 0.7746`).
+  - `test` (20 images) : **1218 ms** (`CER 0.3272`, `WER 0.8037`).
   - Référence Tesseract `5.5.4` (`-l fra --psm 7`) relevée précédemment sur le split initial de 8 images : `val` en **2821 ms** (`CER 0.0000`, `WER 0.0000`) et `test` en **2777 ms** (`CER 0.0000`, `WER 0.0000`).
 - **En cours / à renforcer** :
-  - Poursuite de l'affinage de la précision française sur `val` et `test` (corpus, entraînement) et comparaison actualisée face à Tesseract.
+  - Poursuite de l'affinage de la précision française sur `val` et `test` (corpus multi-polices, entraînement) et comparaison actualisée face à Tesseract.
 - **Non encore implémenté** :
   - Prise en charge des documents PDF volumineux page par page (file bornée, reprise après interruption, écriture progressive).
 
@@ -42,7 +42,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 
 # Entraîner le modèle CTC sur le jeu d'entraînement (epochs lr hidden_dim)
-cargo run --release -- train 2 data/lines/train.tsv data/model.weights 45 0.01 96
+cargo run --release -- train 2 data/lines/train.tsv data/model.weights 50 0.01 96
 
 # Évaluer et produire un rapport JSONL avec CER et WER moyens
 cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.weights
