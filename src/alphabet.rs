@@ -3,46 +3,39 @@ use unicode_normalization::UnicodeNormalization;
 
 pub const CTC_BLANK_ID: usize = 0;
 
-const LETTERS_AND_DIGITS: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\
-     àâäæçéèêëîïôöœùûüÿÀÂÄÆÇÉÈÊËÎÏÔÖŒÙÛÜŸ\
-     0123456789";
+const BASE_SYMBOLS: &str = " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789àâäéèêëîïôöùûüÿçÀÂÄÉÈÊËÎÏÔÖÙÛÜŸÇ.,;:!?'-/()€%°";
 
-const PUNCTUATION: &str = " .,;:!?'-–—()[]/%€°\"«»’";
+pub fn normalize(text: &str) -> String {
+    text.nfc().collect()
+}
 
 pub fn symbols() -> Vec<char> {
     let mut seen = HashSet::new();
     let mut result = Vec::new();
-
-    for c in LETTERS_AND_DIGITS.chars().chain(PUNCTUATION.chars()) {
-        if !c.is_whitespace() || c == ' ' {
-            if seen.insert(c) {
-                result.push(c);
-            }
+    for c in normalize(BASE_SYMBOLS).chars() {
+        if (!c.is_whitespace() || c == ' ') && seen.insert(c) {
+            result.push(c);
         }
     }
-
     result
 }
 
 pub fn encode(text: &str) -> Result<Vec<usize>, String> {
-    let alphabet = symbols();
-    let mut encoded = Vec::new();
+    let syms = symbols();
+    let norm = normalize(text);
+    let mut ids = Vec::with_capacity(norm.chars().count());
 
-    for c in text.chars() {
-        let id = alphabet
-            .iter()
-            .position(|&symbol| symbol == c)
-            .ok_or_else(|| format!("Caractère hors vocabulaire : {c:?}"))?;
-
-        // +1 car l'indice 0 est réservé au blanc CTC.
-        encoded.push(id + 1);
+    for c in norm.chars() {
+        if let Some(pos) = syms.iter().position(|&s| s == c) {
+            ids.push(pos + 1);
+        } else {
+            return Err(format!(
+                "Caractère non pris en charge dans l'alphabet : {c:?}"
+            ));
+        }
     }
 
-    Ok(encoded)
-}
-
-pub fn normalize(text: &str) -> String {
-    text.nfc().collect()
+    Ok(ids)
 }
 
 #[cfg(test)]
@@ -52,18 +45,32 @@ mod tests {
     #[test]
     fn blank_is_reserved_and_ids_start_at_one() {
         assert_eq!(CTC_BLANK_ID, 0);
-        assert!(encode("A").unwrap()[0] > CTC_BLANK_ID);
+        let syms = symbols();
+        assert!(!syms.is_empty());
+        assert_eq!(syms[0], ' ');
+        assert_eq!(encode(" ").unwrap(), vec![1]);
+        assert_eq!(encode("a").unwrap(), vec![2]);
     }
 
     #[test]
     fn french_examples_are_supported() {
-        assert!(encode("Bonjour, le train arrive à huit heures.").is_ok());
-        assert!(encode("Élodie prépare déjà le déjeuner.").is_ok());
-        assert!(encode("N° 27 : départ voie 3.").is_ok());
+        let samples = [
+            "Bonjour, le train arrive à huit heures.",
+            "Élodie prépare déjà le déjeuner.",
+            "Ce document coûte 15 € au guichet.",
+            "Un billet coûte 4,50 % de moins aujourd'hui.",
+            "N° 27 : départ voie 3.",
+        ];
+        for s in samples {
+            let ids = encode(s).unwrap_or_else(|e| panic!("Échec sur {s:?} : {e}"));
+            assert!(!ids.is_empty());
+            assert!(ids.iter().all(|&id| id >= 1));
+        }
     }
 
     #[test]
     fn unsupported_characters_are_reported() {
-        assert!(encode("Bonjour 😊").is_err());
+        let err = encode("Bonjour 😀").unwrap_err();
+        assert!(err.contains("😀"));
     }
 }

@@ -57,22 +57,14 @@ fn log_sum_exp(a: f64, b: f64) -> f64 {
     m + ((a - m).exp() + (b - m).exp()).ln()
 }
 
-fn accumulate_blank(
-    map: &mut HashMap<Vec<usize>, (f64, f64)>,
-    prefix: &[usize],
-    lp: f64,
-) {
+fn accumulate_blank(map: &mut HashMap<Vec<usize>, (f64, f64)>, prefix: &[usize], lp: f64) {
     let entry = map
         .entry(prefix.to_vec())
         .or_insert((f64::NEG_INFINITY, f64::NEG_INFINITY));
     entry.0 = log_sum_exp(entry.0, lp);
 }
 
-fn accumulate_non_blank(
-    map: &mut HashMap<Vec<usize>, (f64, f64)>,
-    prefix: &[usize],
-    lp: f64,
-) {
+fn accumulate_non_blank(map: &mut HashMap<Vec<usize>, (f64, f64)>, prefix: &[usize], lp: f64) {
     let entry = map
         .entry(prefix.to_vec())
         .or_insert((f64::NEG_INFINITY, f64::NEG_INFINITY));
@@ -101,6 +93,8 @@ pub fn beam_decode_log_probs(
         p_non_blank: f64::NEG_INFINITY,
     }];
 
+    let sym_count = num_classes.saturating_sub(1);
+
     for t in 0..t_steps {
         let row = &log_probs[t * num_classes..(t + 1) * num_classes];
         let mut next_map: HashMap<Vec<usize>, (f64, f64)> = HashMap::new();
@@ -114,8 +108,8 @@ pub fn beam_decode_log_probs(
 
             // 2. Transitions vers les symboles (1..num_classes)
             let last_sym = hyp.seq.last().copied();
-            for c_id in 1..num_classes {
-                let lp_c = row[c_id] as f64;
+            for (c_id, &lp_raw) in row.iter().enumerate().skip(1).take(sym_count) {
+                let lp_c = lp_raw as f64;
 
                 if Some(c_id) == last_sym {
                     // Répétition du même caractère :
@@ -180,9 +174,7 @@ fn levenshtein<T: PartialEq>(a: &[T], b: &[T]) -> usize {
         curr[0] = i + 1;
         for (j, item_b) in b.iter().enumerate() {
             let cost = usize::from(item_a != item_b);
-            curr[j + 1] = (prev[j + 1] + 1)
-                .min(curr[j] + 1)
-                .min(prev[j] + cost);
+            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
         }
         prev.copy_from_slice(&curr);
     }
@@ -242,11 +234,16 @@ mod tests {
         let t_steps = 5usize;
         let mut lp = vec![-10.0_f32; t_steps * c];
 
-        lp[0 * c + target[0]] = -0.1;
-        lp[1 * c + CTC_BLANK_ID] = -0.1;
-        lp[2 * c + target[1]] = -0.1;
-        lp[3 * c + CTC_BLANK_ID] = -0.1;
-        lp[4 * c + target[0]] = -0.1;
+        let step_1 = c;
+        let step_2 = c.saturating_mul(2);
+        let step_3 = c.saturating_mul(3);
+        let step_4 = c.saturating_mul(4);
+
+        lp[target[0]] = -0.1;
+        lp[step_1 + CTC_BLANK_ID] = -0.1;
+        lp[step_2 + target[1]] = -0.1;
+        lp[step_3 + CTC_BLANK_ID] = -0.1;
+        lp[step_4 + target[0]] = -0.1;
 
         let decoded = beam_decode_log_probs(&lp, t_steps, c, 4).unwrap();
         assert_eq!(decoded, "été");

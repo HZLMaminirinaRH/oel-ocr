@@ -4,14 +4,14 @@ Moteur OCR expérimental en Rust pur pour le texte imprimé français, conçu po
 
 ## État actuel du projet
 
-- **Fonctionnel et testé (`cargo test` : 8 tests unitaires OK, 0 avertissement)** :
+- **Fonctionnel et testé (`cargo test` : 8 tests unitaires OK, `rustfmt` et `clippy -D warnings` OK)** :
   - Lecture de manifestes TSV (`chemin_image` + tabulation + `transcription`) et normalisation Unicode NFC.
   - Alphabet français dédié (`src/alphabet.rs`) avec identifiant `0` réservé au blanc CTC (`CTC_BLANK_ID`).
   - Pipeline parallèle à mémoire bornée (`crossbeam-channel`, 2 travailleurs par défaut) avec écriture JSONL ordonnée.
   - Prétraitement des lignes en niveaux de gris, hauteur normalisée à `32 px` avec conservation du ratio et pixels `f32` dans `[0.0, 1.0]`.
   - Perte CTC explicite en log-espace (`src/ctc_loss.rs`), décodage glouton, décodage par faisceau (`beam_decode_log_probs`) et métriques CER / WER (`src/ctc.rs`).
   - Réseau séquentiel BiGRU + tête CTC et optimiseur Adam avec clipping global en Rust pur (`src/model.rs`), avec mélange par époque, décroissance douce du taux d'apprentissage et sauvegarde/chargement des poids (`.weights`).
-  - Workflow CI Rust (`.github/workflows/rust.yml`) avec `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` et `cargo build --release`.
+  - Workflow CI Rust (`.github/workflows/rust.yml`) avec `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` et `cargo build --release`.
 - **Mesures actuelles (`oel-ocr`, corpus 144 train / 20 val / 20 test, 45 époques, `lr = 0.01`, `hidden_dim = 96`, faisceau largeur 4)** :
   - Entraînement : **315,59 s** (perte CTC moyenne de `134,6896` à `75,9858`).
   - `train` (144 images) : **10317 ms** (`CER 0.5661`, `WER 0.8962`).
@@ -36,7 +36,9 @@ Moteur OCR expérimental en Rust pur pour le texte imprimé français, conçu po
 ## Utilisation (Termux / Linux)
 
 ```bash
-# Lancer les tests unitaires
+# Vérifier le formatage, Clippy et les tests unitaires
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
 cargo test
 
 # Entraîner le modèle CTC sur le jeu d'entraînement (epochs lr hidden_dim)

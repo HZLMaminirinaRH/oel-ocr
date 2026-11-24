@@ -44,6 +44,13 @@ struct GruStepCache {
     h_prev: Vec<f32>,
 }
 
+struct GruGrads<'a> {
+    w_ih: &'a mut [f32],
+    w_hh: &'a mut [f32],
+    b_ih: &'a mut [f32],
+    b_hh: &'a mut [f32],
+}
+
 impl GruLayer {
     fn new(in_dim: usize, hidden_dim: usize, seed: u64) -> Self {
         let mut s = seed.wrapping_add(0x9E3779B97F4A7C15);
@@ -152,10 +159,7 @@ impl GruLayer {
         x_seq: &[f32],
         caches: &[GruStepCache],
         d_h_out: &[f32],
-        g_w_ih: &mut [f32],
-        g_w_hh: &mut [f32],
-        g_b_ih: &mut [f32],
-        g_b_hh: &mut [f32],
+        grads: &mut GruGrads<'_>,
     ) {
         let t_steps = caches.len();
         let h_dim = self.hidden_dim;
@@ -193,13 +197,13 @@ impl GruLayer {
             for j in 0..h_dim {
                 dh_prev[j] += dh[j] * c.z[j];
 
-                g_b_ih[j] += dz[j];
-                g_b_hh[j] += dz[j];
-                let gw_ih_z = &mut g_w_ih[j * self.in_dim..(j + 1) * self.in_dim];
+                grads.b_ih[j] += dz[j];
+                grads.b_hh[j] += dz[j];
+                let gw_ih_z = &mut grads.w_ih[j * self.in_dim..(j + 1) * self.in_dim];
                 for i in 0..self.in_dim {
                     gw_ih_z[i] += dz[j] * x[i];
                 }
-                let gw_hh_z = &mut g_w_hh[j * h_dim..(j + 1) * h_dim];
+                let gw_hh_z = &mut grads.w_hh[j * h_dim..(j + 1) * h_dim];
                 let w_hh_z = &self.w_hh[j * h_dim..(j + 1) * h_dim];
                 for k in 0..h_dim {
                     gw_hh_z[k] += dz[j] * c.h_prev[k];
@@ -207,13 +211,13 @@ impl GruLayer {
                 }
 
                 let jr = h_dim + j;
-                g_b_ih[jr] += dr[j];
-                g_b_hh[jr] += dr[j];
-                let gw_ih_r = &mut g_w_ih[jr * self.in_dim..(jr + 1) * self.in_dim];
+                grads.b_ih[jr] += dr[j];
+                grads.b_hh[jr] += dr[j];
+                let gw_ih_r = &mut grads.w_ih[jr * self.in_dim..(jr + 1) * self.in_dim];
                 for i in 0..self.in_dim {
                     gw_ih_r[i] += dr[j] * x[i];
                 }
-                let gw_hh_r = &mut g_w_hh[jr * h_dim..(jr + 1) * h_dim];
+                let gw_hh_r = &mut grads.w_hh[jr * h_dim..(jr + 1) * h_dim];
                 let w_hh_r = &self.w_hh[jr * h_dim..(jr + 1) * h_dim];
                 for k in 0..h_dim {
                     gw_hh_r[k] += dr[j] * c.h_prev[k];
@@ -221,13 +225,13 @@ impl GruLayer {
                 }
 
                 let jn = 2 * h_dim + j;
-                g_b_ih[jn] += dn_pre[j];
-                g_b_hh[jn] += dhh_n[j];
-                let gw_ih_n = &mut g_w_ih[jn * self.in_dim..(jn + 1) * self.in_dim];
+                grads.b_ih[jn] += dn_pre[j];
+                grads.b_hh[jn] += dhh_n[j];
+                let gw_ih_n = &mut grads.w_ih[jn * self.in_dim..(jn + 1) * self.in_dim];
                 for i in 0..self.in_dim {
                     gw_ih_n[i] += dn_pre[j] * x[i];
                 }
-                let gw_hh_n = &mut g_w_hh[jn * h_dim..(jn + 1) * h_dim];
+                let gw_hh_n = &mut grads.w_hh[jn * h_dim..(jn + 1) * h_dim];
                 let w_hh_n = &self.w_hh[jn * h_dim..(jn + 1) * h_dim];
                 for k in 0..h_dim {
                     gw_hh_n[k] += dhh_n[j] * c.h_prev[k];
@@ -247,7 +251,11 @@ impl GruLayer {
         Ok(())
     }
 
-    fn load_from(r: &mut BufReader<File>, in_dim: usize, hidden_dim: usize) -> Result<Self, String> {
+    fn load_from(
+        r: &mut BufReader<File>,
+        in_dim: usize,
+        hidden_dim: usize,
+    ) -> Result<Self, String> {
         let w_ih = read_f32_vec(r)?;
         let w_hh = read_f32_vec(r)?;
         let b_ih = read_f32_vec(r)?;
@@ -290,9 +298,13 @@ pub struct ForwardCache {
 
 fn write_f32_vec(writer: &mut BufWriter<File>, data: &[f32]) -> Result<(), String> {
     let len = data.len() as u64;
-    writer.write_all(&len.to_le_bytes()).map_err(|e| e.to_string())?;
+    writer
+        .write_all(&len.to_le_bytes())
+        .map_err(|e| e.to_string())?;
     for &v in data {
-        writer.write_all(&v.to_le_bytes()).map_err(|e| e.to_string())?;
+        writer
+            .write_all(&v.to_le_bytes())
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -369,7 +381,11 @@ impl CtcLineModel {
             + self.b_out.len()
     }
 
-    pub fn build_sequence(&self, pixels_f32: &[f32], prep_width: usize) -> Result<(usize, Vec<f32>), String> {
+    pub fn build_sequence(
+        &self,
+        pixels_f32: &[f32],
+        prep_width: usize,
+    ) -> Result<(usize, Vec<f32>), String> {
         let h = 32usize;
         if pixels_f32.len() != h * prep_width || prep_width == 0 {
             return Err(format!(
@@ -529,10 +545,12 @@ impl CtcLineModel {
             &cache.x_fwd,
             &cache.caches_fwd,
             &d_h_fwd,
-            &mut gf_w_ih,
-            &mut gf_w_hh,
-            &mut gf_b_ih,
-            &mut gf_b_hh,
+            &mut GruGrads {
+                w_ih: &mut gf_w_ih,
+                w_hh: &mut gf_w_hh,
+                b_ih: &mut gf_b_ih,
+                b_hh: &mut gf_b_hh,
+            },
         );
 
         let mut gb_w_ih = vec![0.0_f32; self.gru_bwd.w_ih.len()];
@@ -543,10 +561,12 @@ impl CtcLineModel {
             &cache.x_bwd,
             &cache.caches_bwd,
             &d_h_bwd_rev,
-            &mut gb_w_ih,
-            &mut gb_w_hh,
-            &mut gb_b_ih,
-            &mut gb_b_hh,
+            &mut GruGrads {
+                w_ih: &mut gb_w_ih,
+                w_hh: &mut gb_w_hh,
+                b_ih: &mut gb_b_ih,
+                b_hh: &mut gb_b_hh,
+            },
         );
 
         let mut norm_sq = 0.0_f64;
@@ -615,7 +635,11 @@ impl CtcLineModel {
     }
 
     #[allow(dead_code)]
-    pub fn predict_frame_ids(&self, pixels_f32: &[f32], prep_width: usize) -> Result<Vec<usize>, String> {
+    pub fn predict_frame_ids(
+        &self,
+        pixels_f32: &[f32],
+        prep_width: usize,
+    ) -> Result<Vec<usize>, String> {
         let cache = self.forward(pixels_f32, prep_width)?;
         let mut ids = Vec::with_capacity(cache.t_steps);
         for t in 0..cache.t_steps {
@@ -637,9 +661,12 @@ impl CtcLineModel {
         let file = File::create(path).map_err(|e| e.to_string())?;
         let mut w = BufWriter::new(file);
 
-        w.write_all(&(self.in_dim as u64).to_le_bytes()).map_err(|e| e.to_string())?;
-        w.write_all(&(self.hidden_dim as u64).to_le_bytes()).map_err(|e| e.to_string())?;
-        w.write_all(&(self.num_classes as u64).to_le_bytes()).map_err(|e| e.to_string())?;
+        w.write_all(&(self.in_dim as u64).to_le_bytes())
+            .map_err(|e| e.to_string())?;
+        w.write_all(&(self.hidden_dim as u64).to_le_bytes())
+            .map_err(|e| e.to_string())?;
+        w.write_all(&(self.num_classes as u64).to_le_bytes())
+            .map_err(|e| e.to_string())?;
         self.gru_fwd.save_to(&mut w)?;
         self.gru_bwd.save_to(&mut w)?;
         write_f32_vec(&mut w, &self.w_out)?;
@@ -695,6 +722,9 @@ mod tests {
         for _ in 0..8 {
             loss_last = model.train_step(&pixels, w, &targets, 0.01).unwrap();
         }
-        assert!(loss_last < loss0, "loss_last ({loss_last}) devrait être < loss0 ({loss0})");
+        assert!(
+            loss_last < loss0,
+            "loss_last ({loss_last}) devrait être < loss0 ({loss0})"
+        );
     }
 }

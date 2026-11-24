@@ -73,7 +73,12 @@ fn preprocess_line(image: &image::DynamicImage) -> Result<PreprocessedLine, Stri
         .max(1.0) as u32;
 
     let gray = image.to_luma8();
-    let resized = imageops::resize(&gray, scaled_w, TARGET_HEIGHT, imageops::FilterType::Triangle);
+    let resized = imageops::resize(
+        &gray,
+        scaled_w,
+        TARGET_HEIGHT,
+        imageops::FilterType::Triangle,
+    );
 
     let pixels_f32: Vec<f32> = resized.pixels().map(|p| (p.0[0] as f32) / 255.0).collect();
 
@@ -135,7 +140,8 @@ fn decode_and_preprocess(path: &Path) -> Result<(u32, u32, PreprocessedLine), St
 }
 
 fn decode_with_beam(model: &CtcLineModel, prep: &PreprocessedLine) -> Result<String, String> {
-    let (lp, t_steps, num_classes) = model.predict_log_probs(&prep.pixels_f32, prep.width as usize)?;
+    let (lp, t_steps, num_classes) =
+        model.predict_log_probs(&prep.pixels_f32, prep.width as usize)?;
     ctc::beam_decode_log_probs(&lp, t_steps, num_classes, BEAM_WIDTH)
 }
 
@@ -484,8 +490,16 @@ fn main() -> Result<(), Box<dyn Error>> {
             if worker_count == 0 {
                 return Err("Le nombre de travailleurs doit être supérieur à zéro.".into());
             }
-            let epochs: usize = if args.len() >= 6 { args[5].parse()? } else { 40 };
-            let lr: f32 = if args.len() >= 7 { args[6].parse()? } else { 0.05 };
+            let epochs: usize = if args.len() >= 6 {
+                args[5].parse()?
+            } else {
+                40
+            };
+            let lr: f32 = if args.len() >= 7 {
+                args[6].parse()?
+            } else {
+                0.05
+            };
             let hidden_dim: usize = if args.len() == 8 {
                 args[7].parse()?
             } else {

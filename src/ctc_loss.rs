@@ -117,10 +117,7 @@ pub fn ctc_loss_and_grad(
             if s + 2 < s_len {
                 let next_c = ext[s + 2];
                 if next_c != CTC_BLANK_ID && ext[s] != next_c {
-                    acc = log_sum_exp(
-                        acc,
-                        log_beta[(t + 1) * s_len + (s + 2)] + lp(t + 1, next_c),
-                    );
+                    acc = log_sum_exp(acc, log_beta[(t + 1) * s_len + (s + 2)] + lp(t + 1, next_c));
                 }
             }
 
@@ -186,6 +183,9 @@ mod tests {
         }
 
         let (loss1, _) = ctc_loss_and_grad(&log_probs, t_steps, num_classes, &targets).unwrap();
-        assert!(loss1 < loss0, "loss1 ({loss1}) devrait être < loss0 ({loss0})");
+        assert!(
+            loss1 < loss0,
+            "loss1 ({loss1}) devrait être < loss0 ({loss0})"
+        );
     }
 }
