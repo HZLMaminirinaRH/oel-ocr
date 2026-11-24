@@ -1,0 +1,91 @@
+name: Train Multilingual OCR Models (ES, DE, MG)
+
+on:
+  workflow_dispatch:
+    inputs:
+      language:
+        description: "Langue à entraîner (es, de, mg ou all pour lancer en parallèle)"
+        required: true
+        default: "all"
+      epochs:
+        description: "Nombre d'époques"
+        required: true
+        default: "30"
+      lr:
+        description: "Taux d'apprentissage initial"
+        required: true
+        default: "0.01"
+      hidden_dim:
+        description: "Dimension cachée BiGRU"
+        required: true
+        default: "96"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare-matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      langs: ${{ steps.set_langs.outputs.langs }}
+    steps:
+      - id: set_langs
+        run: |
+          if [ "${{ inputs.language }}" = "all" ]; then
+            echo 'langs=["es","de","mg"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "langs=[\"${{ inputs.language }}\"]" >> "$GITHUB_OUTPUT"
+          fi
+
+  train-language:
+    needs: prepare-matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJson(needs.prepare-matrix.outputs.langs) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain and ImageMagick
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install ImageMagick and fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick fonts-dejavu-core
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2.9.2
+
+      - name: Generate synthetic corpus and train/evaluate language model
+        env:
+          PREFIX: /usr
+        run: |
+          LANG="${{ matrix.lang }}"
+          bash scripts/gen_synth_lang.sh "$LANG"
+
+          mkdir -p "runs/${LANG}"
+          cargo run --release -- train 4 "data/lines_${LANG}/train.tsv" "runs/${LANG}/model.weights" "${{ inputs.epochs }}" "${{ inputs.lr }}" "${{ inputs.hidden_dim }}"
+          cargo run --release -- eval 4 "data/lines_${LANG}/train.tsv" "runs/${LANG}/train-eval.jsonl" "runs/${LANG}/model.weights" | tee "/tmp/eval_${LANG}_train.txt"
+          cargo run --release -- eval 4 "data/lines_${LANG}/val.tsv" "runs/${LANG}/val-eval.jsonl" "runs/${LANG}/model.weights" | tee "/tmp/eval_${LANG}_val.txt"
+          cargo run --release -- eval 4 "data/lines_${LANG}/test.tsv" "runs/${LANG}/test-eval.jsonl" "runs/${LANG}/model.weights" | tee "/tmp/eval_${LANG}_test.txt"
+
+          {
+            echo "## Résultats entraînement \`${LANG}\` (`train-multi`)"
+            echo "- Paramètres : \`epochs=${{ inputs.epochs }}\`, \`lr=${{ inputs.lr }}\`, \`hidden_dim=${{ inputs.hidden_dim }}\`"
+            echo "- \`train\` : $(tail -n 1 "/tmp/eval_${LANG}_train.txt")"
+            echo "- \`val\` : $(tail -n 1 "/tmp/eval_${LANG}_val.txt")"
+            echo "- \`test\` : $(tail -n 1 "/tmp/eval_${LANG}_test.txt")"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload evaluation reports for language
+        uses: actions/upload-artifact@v4
+        with:
+          name: oel-ocr-${{ matrix.lang }}-eval-hidden-${{ inputs.hidden_dim }}
+          path: |
+            runs/${{ matrix.lang }}/train-eval.jsonl
+            runs/${{ matrix.lang }}/val-eval.jsonl
+            runs/${{ matrix.lang }}/test-eval.jsonl
+          if-no-files-found: warn

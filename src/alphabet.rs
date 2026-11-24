@@ -3,7 +3,14 @@ use unicode_normalization::UnicodeNormalization;
 
 pub const CTC_BLANK_ID: usize = 0;
 
-const BASE_SYMBOLS: &str = " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789àâäéèêëîïôöùûüÿçÀÂÄÉÈÊËÎÏÔÖÙÛÜŸÇ.,;:!?'-/()€%°";
+const BASE_SYMBOLS: &str = concat!(
+    " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+    "àâäéèêëîïôöùûüÿçÀÂÄÉÈÊËÎÏÔÖÙÛÜŸÇ",
+    "áíóúñ¿¡ÁÍÓÚÑ",
+    "ßẞ",
+    "âêôûÂÊÔÛ",
+    ".,;:!?'-/()€%°"
+);
 
 pub fn normalize(text: &str) -> String {
     text.nfc().collect()
@@ -60,6 +67,29 @@ mod tests {
             "Ce document coûte 15 € au guichet.",
             "Un billet coûte 4,50 % de moins aujourd'hui.",
             "N° 27 : départ voie 3.",
+        ];
+        for s in samples {
+            let ids = encode(s).unwrap_or_else(|e| panic!("Échec sur {s:?} : {e}"));
+            assert!(!ids.is_empty());
+            assert!(ids.iter().all(|&id| id >= 1));
+        }
+    }
+
+    #[test]
+    fn spanish_german_and_malagasy_examples_are_supported() {
+        let samples = [
+            // Espagnol
+            "¿Dónde está el tren de la mañana, niño?",
+            "¡Qué día tan hermoso en Madrid y Córdoba!",
+            "Übeda y José revisan el billete número 8.",
+            // Allemand
+            "Die Straße führt über schöne Brücken und Wälder.",
+            "Äpfel, Öl und Übung gehören zum täglichen Plan.",
+            "Größe und Maßstab bleiben auf Seite 12 klar.",
+            // Malgache
+            "Manomboka amin'ny valo ora maraina ny fianarana.",
+            "Tonga soa eto Antananarivo sy Toamasina, ry sakaiza!",
+            "Voarakitra ao amin'ny boky ny antsipirian'ny raharaha.",
         ];
         for s in samples {
             let ids = encode(s).unwrap_or_else(|e| panic!("Échec sur {s:?} : {e}"));

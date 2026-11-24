@@ -4,3 +4,8 @@
 data/*-check.jsonl
 data/*-eval.jsonl
 data/*.weights
+
+data/lines_es/
+data/lines_de/
+data/lines_mg/
+runs/
