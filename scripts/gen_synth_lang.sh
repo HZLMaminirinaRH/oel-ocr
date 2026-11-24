@@ -7,7 +7,24 @@ if [[ $# -lt 1 ]]; then
 fi
 
 LANG_ARG="$1"
-FONT="${PREFIX:-/data/data/com.termux/files/usr}/share/fonts/TTF/DejaVuSans.ttf"
+TMPDIR="${TMPDIR:-/tmp}"
+export TMPDIR
+
+resolve_font() {
+  for candidate in \
+    "${FONT:-}" \
+    "${PREFIX:-/data/data/com.termux/files/usr}/share/fonts/TTF/DejaVuSans.ttf" \
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" \
+    "/usr/share/fonts/TTF/DejaVuSans.ttf"; do
+    if [[ -n "$candidate" && -f "$candidate" ]]; then
+      printf "%s\n" "$candidate"
+      return 0
+    fi
+  done
+  echo "Police DejaVuSans.ttf introuvable" >&2
+  return 1
+}
+FONT="$(resolve_font)"
 
 render_lines() {
   local lang="$1"
