@@ -1,0 +1,40 @@
+name: Train French OCR Model
+
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: "Nombre d'époques"
+        required: true
+        default: "30"
+      lr:
+        description: "Taux d'apprentissage initial"
+        required: true
+        default: "0.005"
+      hidden_dim:
+        description: "Dimension cachée BiGRU"
+        required: true
+        default: "96"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  train-french:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2.9.2
+
+      - name: Train and evaluate on French corpus
+        run: |
+          cargo run --release -- train 4 data/lines/train.tsv data/model.weights "${{ inputs.epochs }}" "${{ inputs.lr }}" "${{ inputs.hidden_dim }}"
+          cargo run --release -- eval 4 data/lines/train.tsv data/train-eval.jsonl data/model.weights
+          cargo run --release -- eval 4 data/lines/val.tsv data/val-eval.jsonl data/model.weights
+          cargo run --release -- eval 4 data/lines/test.tsv data/test-eval.jsonl data/model.weights

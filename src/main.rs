@@ -415,7 +415,11 @@ fn run_train(
     }
 
     let samples = prepare_dataset_parallel(worker_count, tasks)?;
-    let mut model = CtcLineModel::new(hidden_dim);
+    let weights_path = Path::new(weights_out);
+    let (mut model, resumed) = CtcLineModel::load_or_new(weights_path, hidden_dim)?;
+    if resumed {
+        println!("Reprise de l'entraînement depuis {weights_out} (hidden_dim={hidden_dim})");
+    }
     let mut rng_state: u64 = 0x517CC1B727220A95;
 
     for epoch in 1..=epochs {

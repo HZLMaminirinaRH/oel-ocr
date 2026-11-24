@@ -675,6 +675,28 @@ impl CtcLineModel {
         Ok(())
     }
 
+    pub fn load_or_new(path: &Path, hidden_dim: usize) -> Result<(Self, bool), String> {
+        if path.exists() {
+            let loaded = Self::load(path)?;
+            let expected = Self::new(hidden_dim);
+            if loaded.in_dim != expected.in_dim || loaded.num_classes != expected.num_classes {
+                return Err(format!(
+                    "Incompatibilité des dimensions des poids existants ({}, {}) avec le modèle courant ({}, {}).",
+                    loaded.in_dim, loaded.num_classes, expected.in_dim, expected.num_classes
+                ));
+            }
+            if loaded.hidden_dim != hidden_dim {
+                return Err(format!(
+                    "Incompatibilité hidden_dim des poids existants ({}) avec la valeur demandée ({hidden_dim}).",
+                    loaded.hidden_dim
+                ));
+            }
+            Ok((loaded, true))
+        } else {
+            Ok((Self::new(hidden_dim), false))
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Self, String> {
         let file = File::open(path).map_err(|e| e.to_string())?;
         let mut r = BufReader::new(file);
