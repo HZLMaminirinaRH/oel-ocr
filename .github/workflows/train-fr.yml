@@ -35,6 +35,24 @@ jobs:
       - name: Train and evaluate on French corpus
         run: |
           cargo run --release -- train 4 data/lines/train.tsv data/model.weights "${{ inputs.epochs }}" "${{ inputs.lr }}" "${{ inputs.hidden_dim }}"
-          cargo run --release -- eval 4 data/lines/train.tsv data/train-eval.jsonl data/model.weights
-          cargo run --release -- eval 4 data/lines/val.tsv data/val-eval.jsonl data/model.weights
-          cargo run --release -- eval 4 data/lines/test.tsv data/test-eval.jsonl data/model.weights
+          cargo run --release -- eval 4 data/lines/train.tsv data/train-eval.jsonl data/model.weights | tee /tmp/eval_train.txt
+          cargo run --release -- eval 4 data/lines/val.tsv data/val-eval.jsonl data/model.weights | tee /tmp/eval_val.txt
+          cargo run --release -- eval 4 data/lines/test.tsv data/test-eval.jsonl data/model.weights | tee /tmp/eval_test.txt
+
+          {
+            echo "## Résultats entraînement français (`train-fr`)"
+            echo "- Paramètres : \`epochs=${{ inputs.epochs }}\`, \`lr=${{ inputs.lr }}\`, \`hidden_dim=${{ inputs.hidden_dim }}\`"
+            echo "- \`train\` : $(tail -n 1 /tmp/eval_train.txt)"
+            echo "- \`val\` : $(tail -n 1 /tmp/eval_val.txt)"
+            echo "- \`test\` : $(tail -n 1 /tmp/eval_test.txt)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload evaluation reports and weights
+        uses: actions/upload-artifact@v4
+        with:
+          name: oel-ocr-fr-eval-hidden-${{ inputs.hidden_dim }}
+          path: |
+            data/train-eval.jsonl
+            data/val-eval.jsonl
+            data/test-eval.jsonl
+          if-no-files-found: warn
