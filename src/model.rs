@@ -604,6 +604,17 @@ impl CtcLineModel {
         Ok(loss)
     }
 
+    /// Retourne `(log_probs, t_steps, num_classes)` pour le décodage par faisceau ou glouton.
+    pub fn predict_log_probs(
+        &self,
+        pixels_f32: &[f32],
+        prep_width: usize,
+    ) -> Result<(Vec<f32>, usize, usize), String> {
+        let cache = self.forward(pixels_f32, prep_width)?;
+        Ok((cache.log_probs, cache.t_steps, self.num_classes))
+    }
+
+    #[allow(dead_code)]
     pub fn predict_frame_ids(&self, pixels_f32: &[f32], prep_width: usize) -> Result<Vec<usize>, String> {
         let cache = self.forward(pixels_f32, prep_width)?;
         let mut ids = Vec::with_capacity(cache.t_steps);

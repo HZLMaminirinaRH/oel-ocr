@@ -20,6 +20,8 @@ use std::{
 };
 
 const TARGET_HEIGHT: u32 = 32;
+const BEAM_WIDTH: usize = 4;
+const DEFAULT_HIDDEN_DIM: usize = 96;
 
 #[derive(Debug)]
 struct Task {
@@ -132,6 +134,11 @@ fn decode_and_preprocess(path: &Path) -> Result<(u32, u32, PreprocessedLine), St
     Ok((orig_w, orig_h, prep))
 }
 
+fn decode_with_beam(model: &CtcLineModel, prep: &PreprocessedLine) -> Result<String, String> {
+    let (lp, t_steps, num_classes) = model.predict_log_probs(&prep.pixels_f32, prep.width as usize)?;
+    ctc::beam_decode_log_probs(&lp, t_steps, num_classes, BEAM_WIDTH)
+}
+
 fn process_eval(task: Task, model: Option<&CtcLineModel>) -> ResultRow {
     let Task {
         index,
@@ -144,10 +151,7 @@ fn process_eval(task: Task, model: Option<&CtcLineModel>) -> ResultRow {
 
     match decode_and_preprocess(&path) {
         Ok((orig_w, orig_h, prep)) => match model {
-            Some(m) => match m
-                .predict_frame_ids(&prep.pixels_f32, prep.width as usize)
-                .and_then(|ids| ctc::greedy_decode(&ids))
-            {
+            Some(m) => match decode_with_beam(m, &prep) {
                 Ok(pred) => {
                     let line_cer = ctc::cer(&expected, &pred);
                     let line_wer = ctc::wer(&expected, &pred);
@@ -367,12 +371,36 @@ fn prepare_dataset_parallel(
     Ok(samples)
 }
 
+#[inline]
+fn next_rng_u64(state: &mut u64) -> u64 {
+    let mut x = *state;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    *state = x;
+    x
+}
+
+fn shuffle_indices_for_epoch(len: usize, epoch: usize, rng_state: &mut u64) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..len).collect();
+    if len <= 1 {
+        return order;
+    }
+    *rng_state ^= (epoch as u64).wrapping_mul(0x9E3779B97F4A7C15);
+    for i in (1..len).rev() {
+        let j = (next_rng_u64(rng_state) as usize) % (i + 1);
+        order.swap(i, j);
+    }
+    order
+}
+
 fn run_train(
     worker_count: usize,
     train_tsv: &str,
     weights_out: &str,
     epochs: usize,
     lr: f32,
+    hidden_dim: usize,
 ) -> Result<(), Box<dyn Error>> {
     let started = Instant::now();
     let tasks = load_manifest(train_tsv)?;
@@ -381,16 +409,26 @@ fn run_train(
     }
 
     let samples = prepare_dataset_parallel(worker_count, tasks)?;
-    let mut model = CtcLineModel::new(128);
+    let mut model = CtcLineModel::new(hidden_dim);
+    let mut rng_state: u64 = 0x517CC1B727220A95;
 
     for epoch in 1..=epochs {
+        let progress = if epochs > 1 {
+            (epoch - 1) as f32 / (epochs - 1) as f32
+        } else {
+            0.0
+        };
+        let eff_lr = lr * (1.0 - 0.75 * progress);
+        let order = shuffle_indices_for_epoch(samples.len(), epoch, &mut rng_state);
+
         let mut total_loss = 0.0_f64;
-        for sample in &samples {
+        for &idx in &order {
+            let sample = &samples[idx];
             let loss = model.train_step(
                 &sample.pixels_f32,
                 sample.prep_width as usize,
                 &sample.target_ids,
-                lr,
+                eff_lr,
             )?;
             total_loss += loss;
         }
@@ -398,10 +436,12 @@ fn run_train(
         let avg_loss = total_loss / (samples.len() as f64);
         if epoch == 1 || epoch % 10 == 0 || epoch == epochs {
             let first = &samples[0];
-            let pred = model
-                .predict_frame_ids(&first.pixels_f32, first.prep_width as usize)
-                .and_then(|ids| ctc::greedy_decode(&ids))
-                .unwrap_or_default();
+            let first_prep = PreprocessedLine {
+                width: first.prep_width,
+                height: TARGET_HEIGHT,
+                pixels_f32: first.pixels_f32.clone(),
+            };
+            let pred = decode_with_beam(&model, &first_prep).unwrap_or_default();
             println!(
                 "Époque {epoch:>3}/{epochs} | perte CTC moyenne : {avg_loss:.4} | exemple 1 : {:?}",
                 pred
@@ -412,7 +452,7 @@ fn run_train(
     model.save(Path::new(weights_out))?;
     let elapsed_s = started.elapsed().as_secs_f32();
     println!(
-        "Entraînement terminé en {elapsed_s:.2} s; poids sauvegardés : {weights_out}"
+        "Entraînement terminé en {elapsed_s:.2} s (hidden_dim={hidden_dim}); poids sauvegardés : {weights_out}"
     );
     Ok(())
 }
@@ -421,7 +461,9 @@ fn print_usage(bin: &str) {
     eprintln!("Usage :");
     eprintln!("  {bin} <travailleurs> <annotations.tsv> <sortie.jsonl>");
     eprintln!("  {bin} eval <travailleurs> <annotations.tsv> <sortie.jsonl> [poids.bin]");
-    eprintln!("  {bin} train <travailleurs> <train.tsv> <poids_sortie.bin> [epochs] [lr]");
+    eprintln!(
+        "  {bin} train <travailleurs> <train.tsv> <poids_sortie.bin> [epochs] [lr] [hidden_dim]"
+    );
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -434,7 +476,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     match args[1].as_str() {
         "train" => {
-            if args.len() < 5 || args.len() > 7 {
+            if args.len() < 5 || args.len() > 8 {
                 print_usage(&args[0]);
                 std::process::exit(2);
             }
@@ -443,8 +485,16 @@ fn main() -> Result<(), Box<dyn Error>> {
                 return Err("Le nombre de travailleurs doit être supérieur à zéro.".into());
             }
             let epochs: usize = if args.len() >= 6 { args[5].parse()? } else { 40 };
-            let lr: f32 = if args.len() == 7 { args[6].parse()? } else { 0.05 };
-            run_train(worker_count, &args[3], &args[4], epochs, lr)
+            let lr: f32 = if args.len() >= 7 { args[6].parse()? } else { 0.05 };
+            let hidden_dim: usize = if args.len() == 8 {
+                args[7].parse()?
+            } else {
+                DEFAULT_HIDDEN_DIM
+            };
+            if hidden_dim == 0 {
+                return Err("hidden_dim doit être supérieur à zéro.".into());
+            }
+            run_train(worker_count, &args[3], &args[4], epochs, lr, hidden_dim)
         }
         "eval" => {
             if args.len() < 5 || args.len() > 6 {

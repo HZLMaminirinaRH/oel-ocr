@@ -1,9 +1,11 @@
 use crate::alphabet::{self, CTC_BLANK_ID};
+use std::collections::HashMap;
 
 /// Décodage glouton CTC :
 /// 1. Fusionne les identifiants identiques consécutifs.
 /// 2. Supprime les blancs CTC (`CTC_BLANK_ID == 0`).
 /// 3. Convertit chaque identifiant (1..=N) en caractère de `alphabet::symbols()`.
+#[allow(dead_code)]
 pub fn greedy_decode(frame_ids: &[usize]) -> Result<String, String> {
     let symbols = alphabet::symbols();
     let mut decoded = String::new();
@@ -25,6 +27,141 @@ pub fn greedy_decode(frame_ids: &[usize]) -> Result<String, String> {
         decoded.push(*symbol);
     }
 
+    Ok(decoded)
+}
+
+#[derive(Clone)]
+struct BeamHyp {
+    /// Séquence décodée (sans blancs ni répétitions fusionnées).
+    seq: Vec<usize>,
+    /// Log-probabilité cumulée se terminant par un blanc CTC à l'instant courant.
+    p_blank: f64,
+    /// Log-probabilité cumulée se terminant par un non-blanc à l'instant courant.
+    p_non_blank: f64,
+}
+
+impl BeamHyp {
+    fn total_log_prob(&self) -> f64 {
+        log_sum_exp(self.p_blank, self.p_non_blank)
+    }
+}
+
+fn log_sum_exp(a: f64, b: f64) -> f64 {
+    if a == f64::NEG_INFINITY {
+        return b;
+    }
+    if b == f64::NEG_INFINITY {
+        return a;
+    }
+    let m = a.max(b);
+    m + ((a - m).exp() + (b - m).exp()).ln()
+}
+
+fn accumulate_blank(
+    map: &mut HashMap<Vec<usize>, (f64, f64)>,
+    prefix: &[usize],
+    lp: f64,
+) {
+    let entry = map
+        .entry(prefix.to_vec())
+        .or_insert((f64::NEG_INFINITY, f64::NEG_INFINITY));
+    entry.0 = log_sum_exp(entry.0, lp);
+}
+
+fn accumulate_non_blank(
+    map: &mut HashMap<Vec<usize>, (f64, f64)>,
+    prefix: &[usize],
+    lp: f64,
+) {
+    let entry = map
+        .entry(prefix.to_vec())
+        .or_insert((f64::NEG_INFINITY, f64::NEG_INFINITY));
+    entry.1 = log_sum_exp(entry.1, lp);
+}
+
+/// Décodage par faisceau (CTC Beam Search) sur `log_probs` de forme `[t_steps * num_classes]`.
+/// Conserve `greedy_decode` intact et sélectionne la meilleure séquence décodée.
+pub fn beam_decode_log_probs(
+    log_probs: &[f32],
+    t_steps: usize,
+    num_classes: usize,
+    beam_width: usize,
+) -> Result<String, String> {
+    if beam_width == 0 {
+        return Err("beam_width doit être supérieur à zéro.".to_string());
+    }
+    if num_classes == 0 || log_probs.len() != t_steps * num_classes {
+        return Err("Dimensions log_probs invalides pour beam_decode_log_probs.".to_string());
+    }
+
+    let symbols = alphabet::symbols();
+    let mut beams = vec![BeamHyp {
+        seq: Vec::new(),
+        p_blank: 0.0,
+        p_non_blank: f64::NEG_INFINITY,
+    }];
+
+    for t in 0..t_steps {
+        let row = &log_probs[t * num_classes..(t + 1) * num_classes];
+        let mut next_map: HashMap<Vec<usize>, (f64, f64)> = HashMap::new();
+
+        for hyp in &beams {
+            let cur_total = hyp.total_log_prob();
+
+            // 1. Transition vers le blanc CTC
+            let lp_blank = row[CTC_BLANK_ID] as f64;
+            accumulate_blank(&mut next_map, &hyp.seq, cur_total + lp_blank);
+
+            // 2. Transitions vers les symboles (1..num_classes)
+            let last_sym = hyp.seq.last().copied();
+            for c_id in 1..num_classes {
+                let lp_c = row[c_id] as f64;
+
+                if Some(c_id) == last_sym {
+                    // Répétition du même caractère :
+                    // - depuis p_non_blank, CTC fusionne avec le dernier caractère
+                    accumulate_non_blank(&mut next_map, &hyp.seq, hyp.p_non_blank + lp_c);
+                    // - depuis p_blank, un nouveau caractère identique est émis après un blanc
+                    let mut extended = hyp.seq.clone();
+                    extended.push(c_id);
+                    accumulate_non_blank(&mut next_map, &extended, hyp.p_blank + lp_c);
+                } else {
+                    let mut extended = hyp.seq.clone();
+                    extended.push(c_id);
+                    accumulate_non_blank(&mut next_map, &extended, cur_total + lp_c);
+                }
+            }
+        }
+
+        let mut candidates: Vec<BeamHyp> = next_map
+            .into_iter()
+            .map(|(seq, (p_blank, p_non_blank))| BeamHyp {
+                seq,
+                p_blank,
+                p_non_blank,
+            })
+            .collect();
+
+        candidates.sort_by(|a, b| {
+            b.total_log_prob()
+                .partial_cmp(&a.total_log_prob())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        candidates.truncate(beam_width);
+        beams = candidates;
+    }
+
+    let best = beams
+        .first()
+        .ok_or_else(|| "Aucune hypothèse produite par le beam search.".to_string())?;
+
+    let mut decoded = String::with_capacity(best.seq.len());
+    for &id in &best.seq {
+        let symbol = symbols
+            .get(id - 1)
+            .ok_or_else(|| format!("Identifiant CTC inconnu : {id}"))?;
+        decoded.push(*symbol);
+    }
     Ok(decoded)
 }
 
@@ -96,6 +233,23 @@ mod tests {
             target[0],
         ];
         assert_eq!(greedy_decode(&frames).unwrap(), "été");
+    }
+
+    #[test]
+    fn beam_decode_handles_blanks_and_repeated_chars() {
+        let target = alphabet::encode("été").unwrap();
+        let c = alphabet::symbols().len() + 1;
+        let t_steps = 5usize;
+        let mut lp = vec![-10.0_f32; t_steps * c];
+
+        lp[0 * c + target[0]] = -0.1;
+        lp[1 * c + CTC_BLANK_ID] = -0.1;
+        lp[2 * c + target[1]] = -0.1;
+        lp[3 * c + CTC_BLANK_ID] = -0.1;
+        lp[4 * c + target[0]] = -0.1;
+
+        let decoded = beam_decode_log_probs(&lp, t_steps, c, 4).unwrap();
+        assert_eq!(decoded, "été");
     }
 
     #[test]
