@@ -46,3 +46,9 @@ cargo run --release -- train 2 data/lines/train.tsv data/model.weights 25 0.005 
 
 # Évaluer et produire un rapport JSONL avec CER et WER moyens
 cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.weights
+## Stratégie d'entraînement et feuille de route
+
+* **Langues actives (`es`, `de`, `pl`, `cs`, `tr`, `vi`, `fr`) :** l'entraînement est piloté manuellement via `workflow_dispatch` à chaque évolution du corpus, de la boucle d'entraînement ou des hyperparamètres (`epochs`, `lr`, `hidden_dim`).
+* **Planification automatique (`schedule`) :** différée tant que les hyperparamètres ne sont pas stabilisés (CER/WER encore élevés sur `val`/`test`), afin d'éviter des exécutions répétées coûteuses en minutes CI. Une fréquence espacée (hebdomadaire ou quotidienne légère) ne sera envisagée qu'après stabilisation.
+* **Métriques et rapports :** les artefacts des runs sont téléchargés dans `~/storage/downloads/oel-ocr-metrics` et synthétisés en rapport `.txt` via `python3 scripts/summarize_metrics.py --run-id <id>`.
+* **Étape 7 (PDF) :** volontairement reportée jusqu'à l'obtention de résultats probants sur l'ensemble des langues d'entraînement actuelles.
