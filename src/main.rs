@@ -24,7 +24,7 @@ const TARGET_HEIGHT: u32 = 32;
 const BEAM_WIDTH: usize = 4;
 const DEFAULT_HIDDEN_DIM: usize = 96;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Task {
     index: usize,
     path: PathBuf,
@@ -401,6 +401,38 @@ fn shuffle_indices_for_epoch(len: usize, epoch: usize, rng_state: &mut u64) -> V
     order
 }
 
+fn evaluate_val_cer(
+    model: &CtcLineModel,
+    val_tasks: &[Task],
+    val_samples: &[PreparedSample],
+) -> f64 {
+    if val_samples.is_empty() || val_tasks.is_empty() {
+        return f64::INFINITY;
+    }
+    let mut sum_cer = 0.0_f64;
+    let mut count = 0usize;
+    for sample in val_samples {
+        let Some(task) = val_tasks.get(sample.index) else {
+            continue;
+        };
+        let prep = PreprocessedLine {
+            width: sample.prep_width,
+            height: TARGET_HEIGHT,
+            pixels_f32: sample.pixels_f32.clone(),
+        };
+        if let Ok(pred) = decode_with_beam(model, &prep) {
+            sum_cer += ctc::cer(&task.expected, &pred);
+            count += 1;
+        }
+    }
+    if count == 0 {
+        f64::INFINITY
+    } else {
+        sum_cer / (count as f64)
+    }
+}
+
+#[allow(dead_code)]
 fn run_train(
     worker_count: usize,
     train_tsv: &str,
@@ -408,6 +440,29 @@ fn run_train(
     epochs: usize,
     lr: f32,
     hidden_dim: usize,
+) -> Result<(), Box<dyn Error>> {
+    run_train_with_early_stopping(
+        worker_count,
+        train_tsv,
+        weights_out,
+        epochs,
+        lr,
+        hidden_dim,
+        None,
+        20,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_train_with_early_stopping(
+    worker_count: usize,
+    train_tsv: &str,
+    weights_out: &str,
+    epochs: usize,
+    lr: f32,
+    hidden_dim: usize,
+    val_tsv: Option<&str>,
+    patience: usize,
 ) -> Result<(), Box<dyn Error>> {
     let started = Instant::now();
     let tasks = load_manifest(train_tsv)?;
@@ -421,6 +476,23 @@ fn run_train(
     if resumed {
         println!("Reprise de l'entraînement depuis {weights_out} (hidden_dim={hidden_dim})");
     }
+    let val_data: Option<(Vec<Task>, Vec<PreparedSample>)> = match val_tsv {
+        Some(v_path) => {
+            let v_tasks = load_manifest(v_path)?;
+            if v_tasks.is_empty() {
+                None
+            } else {
+                let v_samples = prepare_dataset_parallel(worker_count, v_tasks.clone())?;
+                Some((v_tasks, v_samples))
+            }
+        }
+        None => None,
+    };
+
+    let eval_interval = if epochs <= 20 { 1 } else { 5 };
+    let mut best_val_cer = f64::INFINITY;
+    let mut best_epoch: usize = 0;
+    let mut no_improve_evals: usize = 0;
     let mut rng_state: u64 = 0x517CC1B727220A95;
 
     for epoch in 1..=epochs {
@@ -445,7 +517,34 @@ fn run_train(
         }
 
         let avg_loss = total_loss / (samples.len() as f64);
-        if epoch == 1 || epoch % 10 == 0 || epoch == epochs {
+        let should_eval_val =
+            val_data.is_some() && (epoch == 1 || epoch % eval_interval == 0 || epoch == epochs);
+
+        let mut val_msg = String::new();
+        let mut should_stop = false;
+
+        if let Some((ref v_tasks, ref v_samples)) = val_data
+            && should_eval_val
+        {
+            let val_cer = evaluate_val_cer(&model, v_tasks, v_samples);
+            if val_cer < best_val_cer {
+                best_val_cer = val_cer;
+                best_epoch = epoch;
+                no_improve_evals = 0;
+                model.save(weights_path)?;
+                val_msg = format!(" | val_cer : {val_cer:.4} (meilleur, sauvegardé)");
+            } else {
+                no_improve_evals += 1;
+                val_msg = format!(
+                    " | val_cer : {val_cer:.4} (meilleur : {best_val_cer:.4} @ ep.{best_epoch}, sans gain {no_improve_evals}/{patience})"
+                );
+                if patience > 0 && no_improve_evals >= patience {
+                    should_stop = true;
+                }
+            }
+        }
+
+        if epoch == 1 || epoch % 10 == 0 || epoch == epochs || should_stop {
             let first = &samples[0];
             let first_prep = PreprocessedLine {
                 width: first.prep_width,
@@ -454,17 +553,33 @@ fn run_train(
             };
             let pred = decode_with_beam(&model, &first_prep).unwrap_or_default();
             println!(
-                "Époque {epoch:>3}/{epochs} | perte CTC moyenne : {avg_loss:.4} | exemple 1 : {:?}",
+                "Époque {epoch:>3}/{epochs} | perte CTC moyenne : {avg_loss:.4}{val_msg} | exemple 1 : {:?}",
                 pred
             );
         }
+
+        if should_stop {
+            println!(
+                "Arrêt anticipé à l'époque {epoch}/{epochs} (meilleur val_cer : {best_val_cer:.4} à l'époque {best_epoch})."
+            );
+            break;
+        }
     }
 
-    model.save(Path::new(weights_out))?;
+    if val_data.is_none() || best_epoch == 0 {
+        model.save(weights_path)?;
+    }
+
     let elapsed_s = started.elapsed().as_secs_f32();
-    println!(
-        "Entraînement terminé en {elapsed_s:.2} s (hidden_dim={hidden_dim}); poids sauvegardés : {weights_out}"
-    );
+    if best_epoch > 0 {
+        println!(
+            "Entraînement terminé en {elapsed_s:.2} s (hidden_dim={hidden_dim}, meilleur val_cer={best_val_cer:.4} @ époque {best_epoch}); poids sauvegardés : {weights_out}"
+        );
+    } else {
+        println!(
+            "Entraînement terminé en {elapsed_s:.2} s (hidden_dim={hidden_dim}); poids sauvegardés : {weights_out}"
+        );
+    }
     Ok(())
 }
 
@@ -491,7 +606,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     match args[1].as_str() {
         "train" => {
-            if args.len() < 5 || args.len() > 8 {
+            if args.len() < 5 {
                 print_usage(&args[0]);
                 std::process::exit(2);
             }
@@ -499,25 +614,65 @@ fn main() -> Result<(), Box<dyn Error>> {
             if worker_count == 0 {
                 return Err("Le nombre de travailleurs doit être supérieur à zéro.".into());
             }
-            let epochs: usize = if args.len() >= 6 {
-                args[5].parse()?
-            } else {
-                40
-            };
-            let lr: f32 = if args.len() >= 7 {
-                args[6].parse()?
-            } else {
-                0.05
-            };
-            let hidden_dim: usize = if args.len() == 8 {
-                args[7].parse()?
-            } else {
-                DEFAULT_HIDDEN_DIM
-            };
+            let mut epochs: usize = 40;
+            let mut lr: f32 = 0.05;
+            let mut hidden_dim: usize = DEFAULT_HIDDEN_DIM;
+            let mut val_tsv: Option<String> = None;
+            let mut patience: usize = 20;
+            let mut pos_idx: usize = 0;
+
+            let mut i = 5;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--val" => {
+                        i += 1;
+                        if i >= args.len() {
+                            return Err("Valeur manquante après --val.".into());
+                        }
+                        val_tsv = Some(args[i].clone());
+                    }
+                    "--patience" => {
+                        i += 1;
+                        if i >= args.len() {
+                            return Err("Valeur manquante après --patience.".into());
+                        }
+                        patience = args[i].parse()?;
+                    }
+                    other => match pos_idx {
+                        0 => {
+                            epochs = other.parse()?;
+                            pos_idx += 1;
+                        }
+                        1 => {
+                            lr = other.parse()?;
+                            pos_idx += 1;
+                        }
+                        2 => {
+                            hidden_dim = other.parse()?;
+                            pos_idx += 1;
+                        }
+                        _ => {
+                            print_usage(&args[0]);
+                            std::process::exit(2);
+                        }
+                    },
+                }
+                i += 1;
+            }
+
             if hidden_dim == 0 {
                 return Err("hidden_dim doit être supérieur à zéro.".into());
             }
-            run_train(worker_count, &args[3], &args[4], epochs, lr, hidden_dim)
+            run_train_with_early_stopping(
+                worker_count,
+                &args[3],
+                &args[4],
+                epochs,
+                lr,
+                hidden_dim,
+                val_tsv.as_deref(),
+                patience,
+            )
         }
         "eval" => {
             if args.len() < 5 || args.len() > 6 {
