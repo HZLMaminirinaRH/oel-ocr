@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-  echo "Usage: $0 <es|de|mg|pl|cs|tr|vi|all>"
+  echo "Usage: $0 <es|de|mg|pl|cs|tr|vi|fr|all>"
   exit 1
 fi
 
@@ -1153,6 +1153,158 @@ LINES
   echo "Corpus VI généré et vérifié sans chevauchement."
 }
 
+gen_fr() {
+  render_lines "fr" "train" 20 17 << 'LINES'
+Où est le train du matin, enfant ?
+Quel beau jour à Paris et à Lyon !
+Élodie, Zoé et François vérifient le billet numéro 8.
+L'autobus part à huit heures précises.
+La gare ouvre à six heures et demie.
+Ce document coûte 15 € au guichet.
+Les élèves révisent leurs leçons ce soir.
+Un billet coûte 4,50 % moins cher aujourd'hui.
+Le guichet ferme à dix-sept heures.
+Chaque matin, Paul lit le journal local.
+Les voyageurs montent dans la voiture numéro 4.
+Un abonnement mensuel est valable pendant un mois.
+Le facteur passe vers midi.
+Nos amis visitent le musée demain.
+Ce chemin mène au village voisin.
+Les fenêtres donnent sur la cour intérieure.
+Le cuisinier vérifie les commandes en cuisine.
+Un train régional part toutes les heures.
+Les enfants jouent calmement dans le jardin.
+La bibliothèque prête jusqu'à trois livres.
+Ce rapport contient des données précises.
+Nous devons confirmer la réservation avant jeudi.
+Le ciel reste dégagé malgré le vent frais.
+Chaque salle porte un numéro sur la porte.
+Le train du matin part à sept heures.
+Hélène note les horaires dans son carnet.
+Les colis sont remis avant seize heures.
+Une lettre recommandée arrive en deux jours.
+Le bureau d'accueil est ouvert tout l'après-midi.
+Les passagers gardent leur billet à portée de main.
+Le vent souffle fort sur les hauteurs aujourd'hui.
+Chaque dossier porte un numéro de référence.
+Nous suivons l'itinéraire indiqué sur le plan.
+Les travaux durent jusqu'à la fin du mois.
+La lumière du jour éclaire la grande salle.
+Un nouvel horaire est affiché près de l'entrée.
+Les bagages restent près des sièges numérotés.
+La secrétaire classe les feuilles par ordre.
+Une pause est prévue après deux heures de route.
+Le message indique le lieu de réunion.
+Les arbres bordent le sentier vers la rivière.
+Le contrôleur vérifie chaque titre de transport.
+Une pluie légère tombe depuis l'aube.
+Les archives sont conservées au rez-de-chaussée.
+Un panneau indique la sortie vers le parking.
+Les étudiants écoutent avec attention.
+Le dossier complet est envoyé aujourd'hui.
+Les portes ouvrent dix minutes avant le départ.
+Le livreur pose le colis sur la table.
+Chaque semaine apporte de nouvelles questions.
+Le calme règne dans la salle de lecture.
+Au loin, les montagnes apparaissent au soleil.
+Le cahier rassemble les exercices corrigés.
+Une réponse claire est attendue avant vendredi.
+Le marché s'anime dès les premières heures.
+Les billets électroniques sont acceptés à bord.
+La route côtière offre une belle vue.
+Les résultats sont affichés sur le tableau.
+Le conducteur ralentit à l'approche du carrefour.
+Une lampe éclaire le bureau le soir venu.
+Les originaux restent au secrétariat.
+Le prochain arrêt est l'hôpital central.
+Chaque élève prépare son matériel pour demain.
+Le registre indique la date d'enregistrement.
+Les nuages s'éloignent vers l'est cet après-midi.
+Un guide accompagne le groupe sur le sentier.
+La réunion commence à huit heures et demie.
+Les notes sont résumées à la fin du chapitre.
+Le pont franchit le canal étroit.
+Les visiteurs signent le registre à l'arrivée.
+Le courrier est trié tôt chaque matin.
+La page suivante résume les points essentiels.
+Le guichet principal délivre les billets de groupe.
+Chaque salle dispose d'un tableau propre.
+Les horaires du week-end changent légèrement.
+Un agent renseigne les voyageurs sur le quai.
+La rue commerçante reste animée tard le soir.
+Les notices techniques accompagnent l'envoi.
+Le départ de l'après-midi part sans retard.
+Chaque participant reçoit une fiche d'information.
+Le chemin forestier rejoint la route principale.
+Les places assises sont réservées aux personnes âgées.
+Le règlement intérieur figure à l'entrée.
+Un contrôle rapide suffit avant le départ.
+Les archives sont classées par année.
+Le matin frais annonce une belle journée.
+Chaque ligne du tableau affiche une donnée.
+Les bus circulent toute la journée.
+La salle de conférence est prête à midi.
+Un reçu détaillé est remis sur demande.
+Les fenêtres s'ouvrent sur un jardin paisible.
+Le rapport final est remis lundi prochain.
+Chaque étape du trajet est clairement balisée.
+Les nouveautés sont placées à droite sur l'étagère.
+Le service d'aide répond dès huit heures.
+Un avis signale la fermeture temporaire de la voie.
+Les élèves préparent leurs cahiers pour la dictée.
+Le pont métallique traverse la vallée étroite.
+Chaque formule est expliquée par des exemples clairs.
+Les réservations en ligne restent disponibles ici.
+La brise du soir rafraîchit la terrasse.
+Les documents signés sont envoyés par courrier.
+Le train rapide s'arrête dans cette gare.
+Chaque voyageur conserve son billet de transport.
+Une lecture attentive évite les erreurs fréquentes.
+Les horaires affichés s'appliquent au départ.
+Le bureau est fermé les jours fériés.
+Une brève conclusion résume l'ensemble du texte.
+Pourquoi le train du matin a-t-il du retard ?
+Quel guichet vend des billets à tarif réduit ?
+Où se trouve la sortie de secours ?
+Combien coûte cet aller-retour ?
+Attention : travaux sur la voie numéro 1 !
+Conseil pratique : vérifiez l'heure à l'avance.
+Note importante : conservez ce justificatif.
+Référence dossier n° 42, section B.
+Le tarif réduit s'applique dès 14 ans.
+À midi, la cantine sert un repas chaud.
+LINES
+
+  render_lines "fr" "val" 28 21 << 'LINES'
+Le café ouvre à neuf heures du matin.
+Sincères salutations de la ville au bord du fleuve.
+Le colis pèse environ 2,5 kg.
+Le bureau de poste ferme à dix-huit heures.
+Les étudiants préparent ensemble leur exposé.
+Un panier de fruits frais coûte 12 €.
+Le chauffeur attend près de l'arrêt.
+Un manuel explique le fonctionnement de l'appareil.
+Les copies sont corrigées avec soin.
+Le soir tombe tôt en cette saison.
+LINES
+
+  render_lines "fr" "test" 24 27 << 'LINES'
+N° 27 : départ depuis la voie 3.
+L'arrivée est annoncée sur le quai B.
+Merci de patienter un court instant !
+Le contrôle des billets débute à 8 h 15.
+Un reçu est remis après le paiement.
+L'accès au quai principal se fait par l'escalier.
+Chaque demande est examinée attentivement.
+Le prochain départ est à vingt heures.
+Les feuilles sont rangées dans le classeur.
+Le trajet dure environ quarante minutes.
+LINES
+
+  check_no_overlap "fr"
+  echo "Corpus FR généré et vérifié sans chevauchement."
+}
+
 case "$LANG_ARG" in
   es) gen_es ;;
   de) gen_de ;;
@@ -1161,6 +1313,7 @@ case "$LANG_ARG" in
   cs) gen_cs ;;
   tr) gen_tr ;;
   vi) gen_vi ;;
+  fr) gen_fr ;;
   all)
     gen_es
     gen_de
@@ -1169,9 +1322,10 @@ case "$LANG_ARG" in
     gen_cs
     gen_tr
     gen_vi
+    gen_fr
     ;;
   *)
-    echo "Langue non prise en charge : $LANG_ARG (utiliser es, de, mg, pl, cs, tr, vi ou all)"
+    echo "Langue non prise en charge : $LANG_ARG (utiliser es, de, mg, pl, cs, tr, vi, fr ou all)"
     exit 1
     ;;
 esac
