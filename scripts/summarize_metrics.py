@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""Résumé comparatif des métriques OCR (train / val / test) depuis les artefacts GitHub Actions."""
+"""Génère un rapport complet (console + fichier .txt) des métriques OCR pour la suite de l'entraînement."""
 
 import argparse
 import json
 import re
+import statistics
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 
-def parse_jsonl_metrics(jsonl_path: Path) -> tuple[int, float, float] | None:
-    """Calcule (nb_lignes, cer_moyen, wer_moyen) depuis un fichier *-eval.jsonl."""
-    cers: list[float] = []
-    wers: list[float] = []
-    count = 0
-
+def parse_jsonl_records(jsonl_path: Path) -> list[dict]:
+    records: list[dict] = []
     for raw in jsonl_path.read_text(encoding="utf-8", errors="replace").splitlines():
         line = raw.strip()
         if not line:
@@ -22,39 +20,42 @@ def parse_jsonl_metrics(jsonl_path: Path) -> tuple[int, float, float] | None:
             rec = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if not isinstance(rec, dict):
-            continue
-        count += 1
-        for key in ("cer", "CER", "char_error_rate"):
-            if key in rec and isinstance(rec[key], (int, float)):
-                cers.append(float(rec[key]))
-                break
-        for key in ("wer", "WER", "word_error_rate"):
-            if key in rec and isinstance(rec[key], (int, float)):
-                wers.append(float(rec[key]))
-                break
+        if isinstance(rec, dict):
+            records.append(rec)
+    return records
 
-    if count == 0:
+
+def summarize_records(records: list[dict]) -> dict | None:
+    if not records:
         return None
-    avg_cer = sum(cers) / len(cers) if cers else float("nan")
-    avg_wer = sum(wers) / len(wers) if wers else float("nan")
-    return count, avg_cer, avg_wer
+    cers: list[float] = []
+    wers: list[float] = []
+    samples: list[dict] = []
 
+    for rec in records:
+        cer = next((float(rec[k]) for k in ("cer", "CER", "char_error_rate") if isinstance(rec.get(k), (int, float))), None)
+        wer = next((float(rec[k]) for k in ("wer", "WER", "word_error_rate") if isinstance(rec.get(k), (int, float))), None)
+        if cer is not None:
+            cers.append(cer)
+        if wer is not None:
+            wers.append(wer)
+        samples.append({
+            "line": rec.get("line"),
+            "expected": str(rec.get("expected", "")),
+            "predicted": str(rec.get("predicted", "")),
+            "cer": cer if cer is not None else float("nan"),
+            "wer": wer if wer is not None else float("nan"),
+        })
 
-def parse_text_summary(text_path: Path) -> tuple[int | None, float, float] | None:
-    """Extrait (nb_images, cer, wer) depuis un résumé texte/log si présent."""
-    content = text_path.read_text(encoding="utf-8", errors="replace")
-    m = re.search(
-        r"(\d+)\s+image.*?CER\s*(?:moyen)?\s*[:=]\s*([0-9]+[.,][0-9]+).*?WER\s*(?:moyen)?\s*[:=]\s*([0-9]+[.,][0-9]+)",
-        content,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-    if not m:
-        return None
-    n = int(m.group(1))
-    cer = float(m.group(2).replace(",", "."))
-    wer = float(m.group(3).replace(",", "."))
-    return n, cer, wer
+    return {
+        "n": len(records),
+        "cer_mean": statistics.mean(cers) if cers else float("nan"),
+        "cer_median": statistics.median(cers) if cers else float("nan"),
+        "cer_min": min(cers) if cers else float("nan"),
+        "cer_max": max(cers) if cers else float("nan"),
+        "wer_mean": statistics.mean(wers) if wers else float("nan"),
+        "samples": samples,
+    }
 
 
 def detect_lang(path: Path, root: Path) -> str:
@@ -74,27 +75,122 @@ def detect_split(path: Path) -> str | None:
     for split in ("train", "val", "test"):
         if name.startswith(f"{split}-") or name.startswith(f"{split}_") or f"_{split}." in name or f"-{split}." in name:
             return split
-    stem = path.stem.lower()
-    for split in ("train", "val", "test"):
-        if split in stem:
-            return split
     return None
 
 
-def resolve_target_dir(base_dir: Path, run_id: str | None) -> Path:
+def resolve_target_dir(base_dir: Path, run_id: str | None) -> tuple[Path, str]:
     if run_id:
         candidate = base_dir / f"run_{run_id}"
-        return candidate if candidate.exists() else base_dir
+        return (candidate if candidate.exists() else base_dir), run_id
     runs = sorted(
         [d for d in base_dir.iterdir() if d.is_dir() and d.name.startswith("run_")],
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
-    return runs[0] if runs else base_dir
+    if runs:
+        rid = runs[0].name.removeprefix("run_")
+        return runs[0], rid
+    return base_dir, "latest"
+
+
+def diagnose_language(lang: str, splits: dict[str, dict]) -> str:
+    tr = splits.get("train", {}).get("cer_mean", float("nan"))
+    va = splits.get("val", {}).get("cer_mean", float("nan"))
+    te = splits.get("test", {}).get("cer_mean", float("nan"))
+    gap = te - tr
+
+    if tr > 0.72:
+        return "Sous-apprentissage fort (Train CER > 0.72) : augmenter epochs (ex: 150-200) ou ajuster lr (0.005-0.015)."
+    if gap > 0.15:
+        return f"Écart de généralisation élevé (Test - Train = +{gap:.4f}) : enrichir les variations de police/bruit ou le volume de train."
+    if te > 0.50:
+        return "Convergence amorcée mais encore haute : poursuivre l'entraînement ou tester hidden_dim=160/192."
+    return "Bonne convergence : prêt pour validation sur cas réels dégradés."
+
+
+def build_report(target: Path, run_id: str, metrics: dict[str, dict[str, dict]]) -> str:
+    lines: list[str] = []
+    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+    lines.append("=" * 96)
+    lines.append(f"RAPPORT D'ANALYSE OEL-OCR — RUN {run_id}")
+    lines.append(f"Généré le : {now_utc}")
+    lines.append(f"Source    : {target}")
+    lines.append("=" * 96)
+    lines.append("")
+
+    # 1. Tableau global Train / Val / Test
+    lines.append("1. SYNTHÈSE GLOBALE (CER / WER MOYENS ET ÉCART DE GÉNÉRALISATION)")
+    lines.append("-" * 96)
+    header = (
+        f"{'Lang':<6} | {'Train CER / WER (N)':<23} | {'Val CER / WER (N)':<23} | "
+        f"{'Test CER / WER (N)':<23} | {'Gap Te-Tr':<9}"
+    )
+    lines.append(header)
+    lines.append("-" * len(header))
+
+    def fmt_cell(entry: dict | None) -> str:
+        if not entry:
+            return "-"
+        return f"{entry['cer_mean']:.4f} / {entry['wer_mean']:.4f} ({entry['n']})"
+
+    sorted_langs = sorted(
+        metrics.keys(),
+        key=lambda lg: metrics[lg].get("test", {}).get("cer_mean", float("inf")),
+    )
+
+    for lang in sorted_langs:
+        row = metrics[lang]
+        tr_cer = row.get("train", {}).get("cer_mean", float("nan"))
+        te_cer = row.get("test", {}).get("cer_mean", float("nan"))
+        gap_str = f"{te_cer - tr_cer:+.4f}" if tr_cer == tr_cer and te_cer == te_cer else "-"
+        lines.append(
+            f"{lang:<6} | {fmt_cell(row.get('train')):<23} | {fmt_cell(row.get('val')):<23} | "
+            f"{fmt_cell(row.get('test')):<23} | {gap_str:<9}"
+        )
+
+    lines.append("")
+
+    # 2. Distribution CER sur Test & Diagnostic pour la suite
+    lines.append("2. DISTRIBUTION TEST & DIAGNOSTIC POUR LE PROCHAIN ENTRAÎNEMENT")
+    lines.append("-" * 96)
+    for lang in sorted_langs:
+        te = metrics[lang].get("test")
+        diag = diagnose_language(lang, metrics[lang])
+        if te:
+            lines.append(
+                f"[{lang.upper()}] Test CER -> moy: {te['cer_mean']:.4f} | méd: {te['cer_median']:.4f} | "
+                f"min: {te['cer_min']:.4f} | max: {te['cer_max']:.4f} | WER moy: {te['wer_mean']:.4f}"
+            )
+        else:
+            lines.append(f"[{lang.upper()}] Données test absentes.")
+        lines.append(f"     -> Action recommandée : {diag}")
+    lines.append("")
+
+    # 3. Échantillons de prédictions Test (meilleures et pires lignes par langue)
+    lines.append("3. ANALYSE QUALITATIVE SUR TEST (MEILLEURE ET PIRE PRÉDICTION PAR LANGUE)")
+    lines.append("-" * 96)
+    for lang in sorted_langs:
+        te = metrics[lang].get("test")
+        if not te or not te["samples"]:
+            continue
+        ordered = sorted(te["samples"], key=lambda s: s["cer"])
+        best = ordered[0]
+        worst = ordered[-1]
+        lines.append(f"--- Langue : {lang.upper()} ---")
+        lines.append(f"  [Meilleure | CER={best['cer']:.4f} | WER={best['wer']:.4f}]")
+        lines.append(f"    Attendu : {best['expected']}")
+        lines.append(f"    Prédit  : {best['predicted']}")
+        lines.append(f"  [Pire      | CER={worst['cer']:.4f} | WER={worst['wer']:.4f}]")
+        lines.append(f"    Attendu : {worst['expected']}")
+        lines.append(f"    Prédit  : {worst['predicted']}")
+        lines.append("")
+
+    return "\n".join(lines)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Résume les métriques train/val/test d'oel-ocr.")
+    parser = argparse.ArgumentParser(description="Produit un résumé complet train/val/test en fichier .txt.")
     parser.add_argument(
         "--dir",
         type=Path,
@@ -105,7 +201,13 @@ def main() -> int:
         "--run-id",
         type=str,
         default=None,
-        help="ID du run GitHub Actions (ex: 45584284541) pour cibler run_<id>",
+        help="ID du run GitHub Actions (ex: 45584284541) ou dossier run_<id>",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Chemin du fichier .txt de sortie (défaut: <dir>/rapport_run_<id>.txt)",
     )
     args = parser.parse_args()
 
@@ -113,56 +215,32 @@ def main() -> int:
         print(f"Dossier introuvable : {args.dir}", file=sys.stderr)
         return 1
 
-    target = resolve_target_dir(args.dir, args.run_id)
-    metrics: dict[str, dict[str, tuple[int | None, float, float]]] = {}
+    target, resolved_id = resolve_target_dir(args.dir, args.run_id)
+    metrics: dict[str, dict[str, dict]] = {}
 
-    for fpath in sorted(target.rglob("*")):
+    for fpath in sorted(target.rglob("*.jsonl")):
         if not fpath.is_file():
             continue
         split = detect_split(fpath)
         if not split:
             continue
         lang = detect_lang(fpath, target)
-
-        parsed = None
-        if fpath.suffix.lower() == ".jsonl":
-            parsed = parse_jsonl_metrics(fpath)
-        elif fpath.suffix.lower() in {".txt", ".md", ".log"}:
-            parsed = parse_text_summary(fpath)
-
-        if parsed is not None:
-            metrics.setdefault(lang, {})[split] = parsed
+        records = parse_jsonl_records(fpath)
+        summary = summarize_records(records)
+        if summary is not None:
+            metrics.setdefault(lang, {})[split] = summary
 
     if not metrics:
-        print(f"Aucune métrique train/val/test détectée dans : {target}")
+        print(f"Aucune métrique JSONL trouvée dans : {target}", file=sys.stderr)
         return 1
 
-    print(f"Source : {target}\n")
-    header = f"{'Langue':<8} | {'Train CER / WER (N)':<24} | {'Val CER / WER (N)':<24} | {'Test CER / WER (N)':<24}"
-    print(header)
-    print("-" * len(header))
+    report_text = build_report(target, resolved_id, metrics)
+    out_path = args.output if args.output else (args.dir / f"rapport_run_{resolved_id}.txt")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(report_text + "\n", encoding="utf-8")
 
-    def fmt_cell(entry: tuple[int | None, float, float] | None) -> str:
-        if entry is None:
-            return "-"
-        n, cer, wer = entry
-        n_str = str(n) if n is not None else "?"
-        return f"{cer:.4f} / {wer:.4f} ({n_str})"
-
-    sorted_langs = sorted(
-        metrics.keys(),
-        key=lambda lg: metrics[lg].get("test", (0, float("inf"), float("inf")))[1],
-    )
-
-    for lang in sorted_langs:
-        row = metrics[lang]
-        print(
-            f"{lang:<8} | "
-            f"{fmt_cell(row.get('train')):<24} | "
-            f"{fmt_cell(row.get('val')):<24} | "
-            f"{fmt_cell(row.get('test')):<24}"
-        )
-
+    print(report_text)
+    print(f"\nRapport enregistré dans : {out_path}")
     return 0
 
 
