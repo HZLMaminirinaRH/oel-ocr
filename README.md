@@ -52,3 +52,19 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
 * **Planification automatique (`schedule`) :** différée tant que les hyperparamètres ne sont pas stabilisés (CER/WER encore élevés sur `val`/`test`), afin d'éviter des exécutions répétées coûteuses en minutes CI. Une fréquence espacée (hebdomadaire ou quotidienne légère) ne sera envisagée qu'après stabilisation.
 * **Métriques et rapports :** les artefacts des runs sont téléchargés dans `~/storage/downloads/oel-ocr-metrics` et synthétisés en rapport `.txt` via `python3 scripts/summarize_metrics.py --run-id <id>`.
 * **Étape 7 (PDF) :** volontairement reportée jusqu'à l'obtention de résultats probants sur l'ensemble des langues d'entraînement actuelles.
+
+## Feuille de route & Benchmarks
+
+### Avancées acquises
+- **Arrêt anticipé & checkpointing (`--val`, `--patience`)** : implémentés dans `src/main.rs` et activés dans `.github/workflows/train-multi.yml`, avec sauvegarde automatique des poids sur le meilleur `Val CER` et arrêt anticipé dès que la validation cesse de progresser.
+- **Pipeline d'entraînement et d'évaluation en Rust** : entraînement CTC / GRU bidirectionnelle en pur Rust (`cargo run --release -- train ...`) et agrégation des métriques via `scripts/summarize_metrics.py` vers `~/storage/downloads/oel-ocr-metrics`.
+- **Benchmarks de référence (`lr=0.005`, `hidden_dim=256`)** :
+  - **`vi` (run `45638710235`, `epochs=160`, arrêt anticipé à l'époque 105/160, ~49,1 min)** : meilleur `Val CER = 0.7038` atteint dès l'époque 5, `Train CER = 0.7065`, `Test CER = 0.7169`, `Test WER = 1.0619`, écart `Test - Train = +0.0104`.
+  - **`es` (run `45650542423`, `epochs=80`, ~31,8 min)** : `Train CER = 0.6761` (`WER = 1.7409`), `Val CER = 0.6985` (`WER = 1.8952`), `Test CER = 0.6941` (`WER = 1.9437`), écart `Test - Train = +0.0180`.
+- **Diagnostic qualitatif** : des répétitions de motifs courts persistent au décodage (par exemple `"th th..."` sur `vi` et `"a a a..."` sur `es`), faisant grimper le `WER` malgré un `CER` en amélioration.
+
+### Étapes logiques à suivre
+1. **Explorer `hidden_dim` compact (`160` ou `192`)** : vérifier si une capacité cachée plus resserrée réduit les répétitions de motifs au décodage et raccourcit le temps CPU par époque en CI.
+2. **Lancer et valider `fr`** : exécuter `fr` avec `epochs=80`, `lr=0.005` et `hidden_dim=256` afin de comparer sa convergence et son écart de généralisation à `es` et `vi`.
+3. **Consolider les hyperparamètres par langue avant la matrice complète** : n'étendre aux autres langues (`de`, `pl`, `cs`, `tr`) qu'une fois le compromis `hidden_dim` / `lr` / `epochs` / `patience` stabilisé.
+4. **Support direct des PDF (étape 7)** : strictement reporté tant que la convergence au niveau ligne n'est pas probante sur l'ensemble des langues d'entraînement actuelles.
