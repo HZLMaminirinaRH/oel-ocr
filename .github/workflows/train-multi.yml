@@ -83,7 +83,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload evaluation reports for language
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: oel-ocr-${{ matrix.lang }}-eval-hidden-${{ inputs.hidden_dim }}
           path: |

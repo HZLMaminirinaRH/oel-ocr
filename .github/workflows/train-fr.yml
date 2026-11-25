@@ -48,7 +48,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload evaluation reports and weights
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: oel-ocr-fr-eval-hidden-${{ inputs.hidden_dim }}
           path: |
