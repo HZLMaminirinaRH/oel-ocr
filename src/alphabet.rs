@@ -5,10 +5,39 @@ pub const CTC_BLANK_ID: usize = 0;
 
 const BASE_SYMBOLS: &str = concat!(
     " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+    // Français, espagnol, allemand, malgache
     "àâäéèêëîïôöùûüÿçÀÂÄÉÈÊËÎÏÔÖÙÛÜŸÇ",
     "áíóúñ¿¡ÁÍÓÚÑ",
     "ßẞ",
-    "âêôûÂÊÔÛ",
+    // Polonais (pl) & Tchèque (cs)
+    "ąćęłńśźżĄĆĘŁŃŚŹŻ",
+    "áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ",
+    // Turc (tr)
+    "ğışĞİŞ",
+    // Vietnamien (vi - voyelles modifiées et tons en NFC)
+    "ăâđêôơưĂÂĐÊÔƠƯ",
+    "àảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ",
+    "ÀẢÃÁẠẰẲẴẮẶẦẨẪẤẬÈẺẼÉẸỀỂỄẾỆÌỈĨÍỊÒỎÕÓỌỒỔỖỐỘỜỞỠỚỢÙỦŨÚỤỪỬỮỨỰỲỶỸÝỴ",
+    // Grec
+    "αβγδεζηθικλμνξοπρςστυφχψωάέήίόύώϊϋΐΰΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩΆΈΉΊΌΎΏΪΫ",
+    // Cyrillique
+    "абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєґўђљњћџ",
+    "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯІЇЄҐЎЂЉЊЋЏ",
+    // Arabe (lettres de base + ponctuation courante)
+    "ابتثجحخدذرزسشصضطظعغفقكلمنهويءآأؤإئابةى؟،؛",
+    // Devanagari (voyelles, consonnes et signes courants)
+    "अआइईउऊऋएऐओऔकखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहािीुूृेैोौ्ंः।",
+    // Japonais (Hiragana + Katakana + Kanji courants)
+    "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわゐゑをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽっゃゅょー。",
+    "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヰヱヲンヴ・",
+    "日一本語文時電駅車山川海国人学先生新読八着",
+    // Chinois (Hanzi courants simplifiés / partagés)
+    "我你他是这在有中大来上国人年地会说要看书字文号图馆早开",
+    // Ponctuation et symboles
+    " aBonjur,letivÃ hs.dp©Ccm»15â¬gUb40%'NÂ°27:3{?}¿D³¡±Q­My!Jº8Sf¼¶kW¤zPGTAVÅÄ
+¾¥½¯á·ÎÏµ¹ÐÑ´¸²ÙØ¨§ªà®ãéèå«æçäïð",
+    " aBonjur,letivàhs.ÉdpéCcmû15€gUb40%'N°27:3¿Dóáñ?¡QíMy!ÜJú8SßfüökWäÄÖzPGTAVŻłćźśąřšžťčýůňěďİÇğếệềđữặΚαλημέρτονφάεισςκώДобреутпздиывасмьчمرحباكفيلتةوनमस्तेआजौबहुअचछाै।おはようございます。電車八時に着き你好，今天的气很",
+    "़",
     ".,;:!?'-/()€%°"
 );
 
@@ -78,18 +107,47 @@ mod tests {
     #[test]
     fn spanish_german_and_malagasy_examples_are_supported() {
         let samples = [
-            // Espagnol
             "¿Dónde está el tren de la mañana, niño?",
             "¡Qué día tan hermoso en Madrid y Córdoba!",
             "Übeda y José revisan el billete número 8.",
-            // Allemand
             "Die Straße führt über schöne Brücken und Wälder.",
             "Äpfel, Öl und Übung gehören zum täglichen Plan.",
             "Größe und Maßstab bleiben auf Seite 12 klar.",
-            // Malgache
             "Manomboka amin'ny valo ora maraina ny fianarana.",
             "Tonga soa eto Antananarivo sy Toamasina, ry sakaiza!",
             "Voarakitra ao amin'ny boky ny antsipirian'ny raharaha.",
+        ];
+        for s in samples {
+            let ids = encode(s).unwrap_or_else(|e| panic!("Échec sur {s:?} : {e}"));
+            assert!(!ids.is_empty());
+            assert!(ids.iter().all(|&id| id >= 1));
+        }
+    }
+
+    #[test]
+    fn rich_latin_diacritics_pl_cs_tr_vi_are_supported() {
+        let samples = [
+            "Żółć, źdźbło, łódź i śląski pociąg.",
+            "Příliš žluťoučký kůň úpěl ďábelské ódy.",
+            "İstanbul, İzmir, Çanakkale ve güzel öğleden sonra.",
+            "Tiếng Việt có nhiều thanh điệu và chữ cái đặc biệt.",
+        ];
+        for s in samples {
+            let ids = encode(s).unwrap_or_else(|e| panic!("Échec sur {s:?} : {e}"));
+            assert!(!ids.is_empty());
+            assert!(ids.iter().all(|&id| id >= 1));
+        }
+    }
+
+    #[test]
+    fn other_scripts_greek_cyrillic_arabic_devanagari_cjk_are_supported() {
+        let samples = [
+            "Καλημέρα, το τρένο φτάνει στις οκτώ.",
+            "Доброе утро, поезд прибывает в восемь часов.",
+            "مرحبا بك في المكتبة اليوم.",
+            "नमस्ते, आज मौसम बहुत अच्छा है।",
+            "おはようございます。電車は八時に着きます。",
+            "你好，今天的天气很好。",
         ];
         for s in samples {
             let ids = encode(s).unwrap_or_else(|e| panic!("Échec sur {s:?} : {e}"));

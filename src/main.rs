@@ -2,6 +2,7 @@ mod alphabet;
 mod ctc;
 mod ctc_loss;
 mod model;
+mod script_profile;
 
 use crossbeam_channel::bounded;
 use image::{ImageReader, imageops};
@@ -477,6 +478,10 @@ fn print_usage(bin: &str) {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    if std::env::args().nth(1).as_deref() == Some("scripts") {
+        print_script_profiles();
+        return Ok(());
+    }
     let args: Vec<String> = env::args().collect();
 
     if args.len() < 4 {
@@ -537,5 +542,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             run_eval(worker_count, &args[2], &args[3], None)
         }
+    }
+}
+
+fn print_script_profiles() {
+    for target in script_profile::ALL_SCRIPT_TARGETS {
+        let spec = target.spec();
+        println!("{} ({}): {:?}", spec.code, spec.label, spec.direction);
     }
 }

@@ -1,16 +1,18 @@
-name: Train Multilingual OCR Models (ES, DE, MG)
+name: "Train Multilingual OCR Models (ES, DE, PL, CS, TR, VI)"
 
 on:
+  schedule:
+    - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
       language:
-        description: "Langue à entraîner (es, de, mg ou all pour lancer en parallèle)"
+        description: "Langue à entraîner (es, de, pl, cs, tr, vi ou all pour lancer en parallèle)"
         required: true
         default: "all"
       epochs:
         description: "Nombre d'époques"
         required: true
-        default: "30"
+        default: "60"
       lr:
         description: "Taux d'apprentissage initial"
         required: true
@@ -32,7 +34,7 @@ jobs:
       - id: set_langs
         run: |
           if [ "${{ inputs.language }}" = "all" ]; then
-            echo 'langs=["es","de","mg"]' >> "$GITHUB_OUTPUT"
+            echo 'langs=["es","de","pl","cs","tr","vi"]' >> "$GITHUB_OUTPUT"
           else
             echo "langs=[\"${{ inputs.language }}\"]" >> "$GITHUB_OUTPUT"
           fi
