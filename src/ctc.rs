@@ -73,6 +73,7 @@ fn accumulate_non_blank(map: &mut HashMap<Vec<usize>, (f64, f64)>, prefix: &[usi
 
 /// Décodage par faisceau (CTC Beam Search) sur `log_probs` de forme `[t_steps * num_classes]`.
 /// Conserve `greedy_decode` intact et sélectionne la meilleure séquence décodée.
+#[allow(dead_code)]
 pub fn beam_decode_log_probs(
     log_probs: &[f32],
     t_steps: usize,
@@ -129,7 +130,11 @@ pub fn beam_decode_log_probs_with_penalty(
                     // - depuis p_blank, un nouveau caractère identique est émis après un blanc
                     let mut extended = hyp.seq.clone();
                     extended.push(c_id);
-                    let penalty = if repeat_penalty.is_finite() && repeat_penalty > 0.0 { repeat_penalty } else { 0.0 };
+                    let penalty = if repeat_penalty.is_finite() && repeat_penalty > 0.0 {
+                        repeat_penalty
+                    } else {
+                        0.0
+                    };
                     accumulate_non_blank(&mut next_map, &extended, hyp.p_blank + lp_c - penalty);
                 } else {
                     let mut extended = hyp.seq.clone();
