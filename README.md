@@ -58,13 +58,16 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
 ### Avancées acquises
 - **Arrêt anticipé & checkpointing (`--val`, `--patience`)** : implémentés dans `src/main.rs` et activés dans `.github/workflows/train-multi.yml`, avec sauvegarde automatique des poids sur le meilleur `Val CER` et arrêt anticipé dès que la validation cesse de progresser.
 - **Pipeline d'entraînement et d'évaluation en Rust** : entraînement CTC / GRU bidirectionnelle en pur Rust (`cargo run --release -- train ...`) et agrégation des métriques via `scripts/summarize_metrics.py` vers `~/storage/downloads/oel-ocr-metrics`.
-- **Benchmarks de référence (`lr=0.005`, `hidden_dim=256`)** :
-  - **`vi` (run `45638710235`, `epochs=160`, arrêt anticipé à l'époque 105/160, ~49,1 min)** : meilleur `Val CER = 0.7038` atteint dès l'époque 5, `Train CER = 0.7065`, `Test CER = 0.7169`, `Test WER = 1.0619`, écart `Test - Train = +0.0104`.
-  - **`es` (run `45650542423`, `epochs=80`, ~31,8 min)** : `Train CER = 0.6761` (`WER = 1.7409`), `Val CER = 0.6985` (`WER = 1.8952`), `Test CER = 0.6941` (`WER = 1.9437`), écart `Test - Train = +0.0180`.
-- **Diagnostic qualitatif** : des répétitions de motifs courts persistent au décodage (par exemple `"th th..."` sur `vi` et `"a a a..."` sur `es`), faisant grimper le `WER` malgré un `CER` en amélioration.
+- **Benchmarks de référence (`lr=0.005`)** :
+  - **`vi` (run `45638710235`, `hidden_dim=256`, `epochs=160`, arrêt anticipé à l'époque 105/160)** : meilleur `Val CER = 0.7038` atteint dès l'époque 5, `Train CER = 0.7065`, `Test CER = 0.7169`, `Test WER = 1.0619`, écart `Test - Train = +0.0104`.
+  - **`es` (`hidden_dim=256`, run `45650542423`, `epochs=80`)** : `Train CER = 0.6761`, `Val CER = 0.6985`, `Test CER = 0.6941`, `Test WER = 1.9437`, écart `Test - Train = +0.0180`.
+  - **`es` (`hidden_dim=160`, run `45709848350`, `epochs=60`)** : `Train CER = 0.5108`, `Val CER = 0.6895`, `Test CER = 0.6952`, `Test WER = 1.1133`, écart `Test - Train = +0.1844`.
+  - **`es` (`hidden_dim=192`, run `45714264169`, `epochs=60`)** : `Train CER = 0.5446`, `Val CER = 0.7037`, `Test CER = 0.6889`, `Test WER = 1.0220`, écart `Test - Train = +0.1443`.
+  - **`fr` (`hidden_dim=192`, run `45722733051`, `epochs=60`)** : `Train CER = 0.7044`, `Val CER = 0.6808`, `Test CER = 0.6891`, `Test WER = 1.5304`, écart `Test - Train = -0.0153`.
+- **Diagnostic qualitatif** : des répétitions de motifs courts persistent au décodage (par exemple `"th th..."` sur `vi`, `"a a aaa..."` sur `es` et `"Le e e e..."` sur `fr`), tandis que `hidden_dim=192` offre un compromis solide sur `Test CER` (`~0.689`) et une excellente stabilité de généralisation sur `fr` (`-0.0153`).
 
 ### Étapes logiques à suivre
-1. **Explorer `hidden_dim` compact (`160` ou `192`)** : vérifier si une capacité cachée plus resserrée réduit les répétitions de motifs au décodage et raccourcit le temps CPU par époque en CI.
-2. **Lancer et valider `fr`** : exécuter `fr` avec `epochs=80`, `lr=0.005` et `hidden_dim=256` afin de comparer sa convergence et son écart de généralisation à `es` et `vi`.
-3. **Consolider les hyperparamètres par langue avant la matrice complète** : n'étendre aux autres langues (`de`, `pl`, `cs`, `tr`) qu'une fois le compromis `hidden_dim` / `lr` / `epochs` / `patience` stabilisé.
-4. **Support direct des PDF (étape 7)** : strictement reporté tant que la convergence au niveau ligne n'est pas probante sur l'ensemble des langues d'entraînement actuelles.
+1. **Valider `fr` à `epochs=80`, `lr=0.005`, `hidden_dim=256`** : comparer directement l'impact d'une capacité cachée plus large (`256`) et d'un horizon à `80` époques sur `fr` par rapport au run `45722733051` (`hidden_dim=192`, `60` époques).
+2. **Consolider les hyperparamètres par langue avant la matrice complète** : n'étendre aux autres langues (`de`, `pl`, `cs`, `tr`) qu'une fois le compromis `hidden_dim` / `lr` / `epochs` / `patience` stabilisé et les répétitions de caractères en fin de ligne réduites.
+3. **Support direct des PDF (étape 7)** : strictement reporté tant que la convergence au niveau ligne n'est pas probante sur l'ensemble des langues d'entraînement actuelles.
+
