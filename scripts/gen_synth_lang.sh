@@ -49,11 +49,43 @@ render_lines() {
     local dx=$((base_x + ((idx * step_x) % 96)))
     local magick_text="${text//%/%%}"
 
-    magick -size 1200x80 xc:white \
-      -font "$FONT" -pointsize "$pt" -fill black \
-      -gravity West -annotate "+${dx}+${dy}" "$magick_text" \
-      -colorspace Gray -depth 8 \
-      "$fpath"
+    local font_cur="$FONT"
+    if [[ "$split" == "train" ]]; then
+      local alt_fonts=()
+      for f in \
+        "${PREFIX:-/data/data/com.termux/files/usr}/share/fonts/TTF/LiberationSans-Regular.ttf" \
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf" \
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"; do
+        [[ -n "$f" && -f "$f" ]] && alt_fonts+=("$f")
+      done
+      if [[ ${#alt_fonts[@]} -gt 0 && $((idx % 3)) -eq 0 ]]; then
+        font_cur="${alt_fonts[$((idx % ${#alt_fonts[@]}))]}"
+      fi
+    fi
+
+    if [[ "$split" == "train" ]]; then
+      local blur_arg=()
+      local noise_arg=()
+      if [[ $((idx % 4)) -eq 1 ]]; then
+        blur_arg=(-blur "0x0.4")
+      fi
+      if [[ $((idx % 5)) -eq 2 ]]; then
+        noise_arg=(-attenuate 0.15 +noise Gaussian)
+      fi
+      magick -size 1200x80 xc:white \
+        -font "$font_cur" -pointsize "$pt" -fill black \
+        -gravity West -annotate "+${dx}+${dy}" "$magick_text" \
+        "${blur_arg[@]}" \
+        "${noise_arg[@]}" \
+        -colorspace Gray -depth 8 \
+        "$fpath"
+    else
+      magick -size 1200x80 xc:white \
+        -font "$FONT" -pointsize "$pt" -fill black \
+        -gravity West -annotate "+${dx}+${dy}" "$magick_text" \
+        -colorspace Gray -depth 8 \
+        "$fpath"
+    fi
 
     printf "%s\t%s\n" "$fpath" "$text" >> "$tsv_path"
     idx=$((idx + 1))
