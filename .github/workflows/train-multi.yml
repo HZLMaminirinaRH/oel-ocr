@@ -33,7 +33,7 @@ jobs:
     steps:
       - id: set_langs
         run: |
-          if [ "${{ inputs.language }}" = "all" ]; then
+          if [ -z "${{ inputs.language }}" ] || [ "${{ inputs.language }}" = "all" ]; then
             echo 'langs=["es","de","pl","cs","tr","vi","fr"]' >> "$GITHUB_OUTPUT"
           else
             echo "langs=[\"${{ inputs.language }}\"]" >> "$GITHUB_OUTPUT"
@@ -65,12 +65,18 @@ jobs:
         env:
           PREFIX: /usr
         run: |
-          LANG="${{ matrix.lang || inputs.language }}"
+          LANG="${{ matrix.lang }}"
           if [[ -z "$LANG" || "$LANG" == "all" ]]; then LANG="de"; fi
+          EPOCHS="${{ inputs.epochs }}"
+          LR="${{ inputs.lr }}"
+          HIDDEN_DIM="${{ inputs.hidden_dim }}"
+          [[ -z "$EPOCHS" ]] && EPOCHS="60"
+          [[ -z "$LR" ]] && LR="0.005"
+          [[ -z "$HIDDEN_DIM" ]] && HIDDEN_DIM="192"
           bash scripts/gen_synth_lang.sh "$LANG"
 
           mkdir -p "runs/${LANG}"
-          cargo run --release -- train 4 "data/lines_${LANG}/train.tsv" "runs/${LANG}/model.weights" "${{ inputs.epochs }}" "${{ inputs.lr }}" "${{ inputs.hidden_dim }}" --val "data/lines_${LANG}/val.tsv" --patience 20
+          cargo run --release -- train 4 "data/lines_${LANG}/train.tsv" "runs/${LANG}/model.weights" "$EPOCHS" "$LR" "$HIDDEN_DIM" --val "data/lines_${LANG}/val.tsv" --patience 20
           cargo run --release -- eval 4 "data/lines_${LANG}/train.tsv" "runs/${LANG}/train-eval.jsonl" "runs/${LANG}/model.weights" | tee "/tmp/eval_${LANG}_train.txt"
           cargo run --release -- eval 4 "data/lines_${LANG}/val.tsv" "runs/${LANG}/val-eval.jsonl" "runs/${LANG}/model.weights" | tee "/tmp/eval_${LANG}_val.txt"
           cargo run --release -- eval 4 "data/lines_${LANG}/test.tsv" "runs/${LANG}/test-eval.jsonl" "runs/${LANG}/model.weights" | tee "/tmp/eval_${LANG}_test.txt"
