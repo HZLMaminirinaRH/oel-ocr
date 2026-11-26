@@ -189,6 +189,89 @@ def build_report(target: Path, run_id: str, metrics: dict[str, dict[str, dict]])
     return "\n".join(lines)
 
 
+
+def _levenshtein_chars(a: str, b: str) -> int:
+    ca = list(a)
+    cb = list(b)
+    n, m = len(ca), len(cb)
+    if n == 0:
+        return m
+    if m == 0:
+        return n
+    prev = list(range(m + 1))
+    for i in range(1, n + 1):
+        curr = [i] + [0] * m
+        ai = ca[i - 1]
+        for j in range(1, m + 1):
+            cost = 0 if ai == cb[j - 1] else 1
+            curr[j] = min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+        prev = curr
+    return prev[m]
+
+
+def spacing_word_diagnostics(rows: list[dict]) -> dict[str, float]:
+    """Calcule des indicateurs ciblés sur l'excès d'espaces/mots et le CER hors espaces."""
+    if not rows:
+        return {
+            "space_delta_mean": 0.0,
+            "excess_space_rate": 0.0,
+            "word_delta_mean": 0.0,
+            "word_inflation_rate": 0.0,
+            "nospace_cer_mean": 0.0,
+        }
+
+    space_deltas: list[float] = []
+    excess_spaces_per_char: list[float] = []
+    word_deltas: list[float] = []
+    inflated_word_lines = 0
+    nospace_cers: list[float] = []
+
+    for row in rows:
+        ref = str(
+            row.get("target")
+            or row.get("reference")
+            or row.get("expected")
+            or row.get("text")
+            or row.get("gt")
+            or ""
+        )
+        pred = str(
+            row.get("prediction")
+            or row.get("pred")
+            or row.get("hypothesis")
+            or row.get("hyp")
+            or ""
+        )
+
+        ref_spaces = ref.count(" ")
+        pred_spaces = pred.count(" ")
+        sp_delta = float(pred_spaces - ref_spaces)
+        space_deltas.append(sp_delta)
+        excess_spaces_per_char.append(max(0.0, sp_delta) / max(1, len(ref)))
+
+        ref_words = ref.split()
+        pred_words = pred.split()
+        w_delta = float(len(pred_words) - len(ref_words))
+        word_deltas.append(w_delta)
+        if len(pred_words) > max(1, len(ref_words)) * 1.5:
+            inflated_word_lines += 1
+
+        ref_nospace = "".join(ref.split())
+        pred_nospace = "".join(pred.split())
+        if ref_nospace:
+            nospace_cers.append(_levenshtein_chars(ref_nospace, pred_nospace) / len(ref_nospace))
+        else:
+            nospace_cers.append(0.0 if not pred_nospace else 1.0)
+
+    n = float(len(rows))
+    return {
+        "space_delta_mean": sum(space_deltas) / n,
+        "excess_space_rate": sum(excess_spaces_per_char) / n,
+        "word_delta_mean": sum(word_deltas) / n,
+        "word_inflation_rate": inflated_word_lines / n,
+        "nospace_cer_mean": sum(nospace_cers) / n,
+    }
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Produit un résumé complet train/val/test en fichier .txt.")
     parser.add_argument(
@@ -246,3 +329,26 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+if __name__ == "__main__":
+    import json
+    import sys
+
+    for arg in sys.argv[1:]:
+        p = Path(arg)
+        if p.is_file() and p.suffix == ".jsonl":
+            entries = [
+                json.loads(line)
+                for line in p.read_text(encoding="utf-8", errors="replace").splitlines()
+                if line.strip()
+            ]
+            if entries:
+                diag = spacing_word_diagnostics(entries)
+                print(
+                    f"[DIAG {p.name}] d_espaces={diag['space_delta_mean']:+.2f} "
+                    f"tx_esp_exc={diag['excess_space_rate']:.4f} "
+                    f"d_mots={diag['word_delta_mean']:+.2f} "
+                    f"infl_mots={diag['word_inflation_rate']:.2%} "
+                    f"cer_sans_esp={diag['nospace_cer_mean']:.4f}"
+                )

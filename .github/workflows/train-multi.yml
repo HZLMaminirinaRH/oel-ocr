@@ -97,4 +97,5 @@ jobs:
             runs/${{ matrix.lang }}/train-eval.jsonl
             runs/${{ matrix.lang }}/val-eval.jsonl
             runs/${{ matrix.lang }}/test-eval.jsonl
+            runs/${{ matrix.lang }}/model.weights
           if-no-files-found: warn
