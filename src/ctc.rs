@@ -171,8 +171,7 @@ pub fn beam_decode_log_probs_with_penalties(
                     let is_spaced_repeat = space_id.is_some()
                         && last_sym == space_id
                         && Some(c_id) != space_id
-                        && hyp.seq.len() >= 2
-                        && hyp.seq[hyp.seq.len() - 2] == c_id;
+                        && hyp.seq.iter().rev().skip(1).take(3).any(|&sym| sym == c_id);
                     let extra_pen = if is_spaced_repeat { spaced_pen } else { 0.0 };
                     accumulate_non_blank(&mut next_map, &extended, cur_total + lp_c - extra_pen);
                 }
@@ -338,6 +337,29 @@ mod tests {
         let spaces_low = low_pen.chars().filter(|&ch| ch == ' ').count();
         let spaces_high = high_pen.chars().filter(|&ch| ch == ' ').count();
         assert!(spaces_high <= spaces_low);
+    }
+
+    #[test]
+    fn beam_decode_penalizes_alternating_spaced_repeats() {
+        let k_id = alphabet::encode("K").unwrap()[0];
+        let s_id = alphabet::encode("s").unwrap()[0];
+        let a_id = alphabet::encode("a").unwrap()[0];
+        let sp_id = alphabet::encode(" ").unwrap()[0];
+        let c = alphabet::symbols().len() + 1;
+        let seq_ids = [k_id, sp_id, s_id, sp_id, a_id, sp_id, s_id, sp_id, a_id];
+        let t_steps = seq_ids.len();
+        let mut lp = vec![-12.0_f32; t_steps * c];
+        for (t, &id) in seq_ids.iter().enumerate() {
+            lp[t * c + id] = -0.15;
+        }
+
+        let no_spaced_pen =
+            beam_decode_log_probs_with_penalties(&lp, t_steps, c, 4, 0.35, 0.0).unwrap();
+        let with_window_pen =
+            beam_decode_log_probs_with_penalties(&lp, t_steps, c, 4, 0.35, 0.75).unwrap();
+        let spaces_no_pen = no_spaced_pen.chars().filter(|&ch| ch == ' ').count();
+        let spaces_win_pen = with_window_pen.chars().filter(|&ch| ch == ' ').count();
+        assert!(spaces_win_pen <= spaces_no_pen);
     }
 
     #[test]
