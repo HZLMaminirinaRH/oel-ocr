@@ -143,7 +143,7 @@ fn decode_and_preprocess(path: &Path) -> Result<(u32, u32, PreprocessedLine), St
 fn decode_with_beam(model: &CtcLineModel, prep: &PreprocessedLine) -> Result<String, String> {
     let (lp, t_steps, num_classes) =
         model.predict_log_probs(&prep.pixels_f32, prep.width as usize)?;
-    ctc::beam_decode_log_probs(&lp, t_steps, num_classes, BEAM_WIDTH)
+    ctc::beam_decode_log_probs_with_penalty(&lp, t_steps, num_classes, BEAM_WIDTH, 0.25)
 }
 
 fn process_eval(task: Task, model: Option<&CtcLineModel>) -> ResultRow {
@@ -501,7 +501,7 @@ fn run_train_with_early_stopping(
         } else {
             0.0
         };
-        let eff_lr = lr * (1.0 - 0.75 * progress);
+        let eff_lr = lr * (1.0 - 0.5 * progress);
         let order = shuffle_indices_for_epoch(samples.len(), epoch, &mut rng_state);
 
         let mut total_loss = 0.0_f64;

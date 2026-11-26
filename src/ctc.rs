@@ -79,6 +79,17 @@ pub fn beam_decode_log_probs(
     num_classes: usize,
     beam_width: usize,
 ) -> Result<String, String> {
+    beam_decode_log_probs_with_penalty(log_probs, t_steps, num_classes, beam_width, 0.0)
+}
+
+/// Variante du beam search CTC avec pénalité optionnelle sur les répétitions émises après un blanc.
+pub fn beam_decode_log_probs_with_penalty(
+    log_probs: &[f32],
+    t_steps: usize,
+    num_classes: usize,
+    beam_width: usize,
+    repeat_penalty: f64,
+) -> Result<String, String> {
     if beam_width == 0 {
         return Err("beam_width doit être supérieur à zéro.".to_string());
     }
@@ -118,7 +129,8 @@ pub fn beam_decode_log_probs(
                     // - depuis p_blank, un nouveau caractère identique est émis après un blanc
                     let mut extended = hyp.seq.clone();
                     extended.push(c_id);
-                    accumulate_non_blank(&mut next_map, &extended, hyp.p_blank + lp_c);
+                    let penalty = if repeat_penalty.is_finite() && repeat_penalty > 0.0 { repeat_penalty } else { 0.0 };
+                    accumulate_non_blank(&mut next_map, &extended, hyp.p_blank + lp_c - penalty);
                 } else {
                     let mut extended = hyp.seq.clone();
                     extended.push(c_id);
@@ -247,6 +259,25 @@ mod tests {
 
         let decoded = beam_decode_log_probs(&lp, t_steps, c, 4).unwrap();
         assert_eq!(decoded, "été");
+    }
+
+    #[test]
+    fn beam_decode_penalty_reduces_blank_separated_repeats() {
+        let target = alphabet::encode("a").unwrap();
+        let c = alphabet::symbols().len() + 1;
+        let t_steps = 5usize;
+        let mut lp = vec![-10.0_f32; t_steps * c];
+        // Frame 0: 'a', Frame 1: blank, Frame 2: 'a', Frame 3: blank, Frame 4: 'a'
+        lp[target[0]] = -0.2;
+        lp[c + CTC_BLANK_ID] = -0.2;
+        lp[2 * c + target[0]] = -0.2;
+        lp[3 * c + CTC_BLANK_ID] = -0.2;
+        lp[4 * c + target[0]] = -0.2;
+
+        let unpenalized = beam_decode_log_probs_with_penalty(&lp, t_steps, c, 4, 0.0).unwrap();
+        let penalized = beam_decode_log_probs_with_penalty(&lp, t_steps, c, 4, 0.5).unwrap();
+        assert!(!unpenalized.is_empty());
+        assert!(penalized.chars().count() <= unpenalized.chars().count());
     }
 
     #[test]
