@@ -65,7 +65,8 @@ jobs:
         env:
           PREFIX: /usr
         run: |
-          LANG="${{ matrix.lang }}"
+          LANG="${{ matrix.lang || inputs.language }}"
+          if [[ -z "$LANG" || "$LANG" == "all" ]]; then LANG="de"; fi
           bash scripts/gen_synth_lang.sh "$LANG"
 
           mkdir -p "runs/${LANG}"

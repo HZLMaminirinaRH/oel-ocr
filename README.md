@@ -68,12 +68,13 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
   - **`tr` (run `45749549902`)** : `Train CER = 0.6554` (`WER = 1.1405`), `Val CER = 0.6871` (`WER = 1.1550`), `Test CER = 0.7352` (`WER = 1.0250`), écart `Test - Train = +0.0797`.
   - **`cs` (run `45746455787`)** : `Train CER = 0.5274` (`WER = 0.9621`), `Val CER = 0.7434` (`WER = 1.0500`), `Test CER = 0.7832` (`WER = 1.0033`), écart `Test - Train = +0.2558`.
   - **`pl` (run `45744680088`)** : `Train CER = 0.8082` (`WER = 1.0078`), `Val CER = 0.7955` (`WER = 1.0000`), `Test CER = 0.8220` (`WER = 1.0000`), écart `Test - Train = +0.0138`.
-- **Suivi post-ajustements (`hidden_dim=192`, `lr=0.005`)** :
-  - **`cs` (run `45756533850`)** : `Train CER = 0.6664` (`WER = 0.9600`), `Val CER = 0.7730` (`WER = 1.0300`), `Test CER = 0.7861` (`WER = 1.0083`), écart `Test - Train = +0.1197` (baisse de `-0.1361` de l'écart).
-  - **`pl` (run `45759693319`, `epochs=80`)** : `Train CER = 0.8478` (`WER = 1.0160`), `Val CER = 0.8578` (`WER = 1.0000`), `Test CER = 0.8449` (`WER = 1.0000`), écart `Test - Train = -0.0029` (disparition des répétitions en boucle `"Uasaa a a aana."`, mais sous-apprentissage persistant à `lr=0.005`).
+- **Suivi post-ajustements (`hidden_dim=192`)** :
+  - **`cs` (run `45756533850`, `lr=0.005`)** : `Train CER = 0.6664` (`WER = 0.9600`), `Val CER = 0.7730` (`WER = 1.0300`), `Test CER = 0.7861` (`WER = 1.0083`), écart `Test - Train = +0.1197`.
+  - **`pl` (run `45759693319`, `epochs=80`, `lr=0.005`)** : `Train CER = 0.8478` (`WER = 1.0160`), `Val CER = 0.8578` (`WER = 1.0000`), `Test CER = 0.8449` (`WER = 1.0000`), écart `Test - Train = -0.0029`.
+  - **`pl` (run `45798875921`, `epochs=80`, `lr=0.01`)** : `Train CER = 0.7766` (`WER = 1.8098`), `Val CER = 0.7731` (`WER = 1.7200`), `Test CER = 0.7881` (`WER = 1.7340`), écart `Test - Train = +0.0115` (`Test CER` en baisse à `0.7881`, mais `WER` élevé à cause des motifs `"Ka a a a a..."` séparés par des espaces).
 
 ### Étapes logiques à suivre
-1. **Débloquer le sous-apprentissage sur `pl` (et valider sur `fr`/`cs`/`de`)** : tester un pas d'apprentissage plus élevé (`lr=0.01` ou `0.012`) sur `pl` et vérifier le comportement du décodage avec pénalité sur `fr` ou `cs`.
-2. **Consolider les langues à fort écart ou `WER` élevé** une fois le réglage d'apprentissage stabilisé.
+1. **Endiguer les répétitions de motifs espacés (`"Ka a a a a..."`, `WER > 1.7`)** : renforcer la pénalité de répétition dans le décodage CTC (en incluant aussi les répétitions séparées par un espace/blanc) et tester une valeur modérée (ex. `0.5`–`0.8`).
+2. **Stabiliser la convergence sur les langues à diacritiques (`pl`, `cs`, `vi`, `tr`)** sans dégrader `de`.
 3. **Support direct des PDF (étape 7)** : strictement reporté tant que la convergence au niveau ligne n'est pas probante sur l'ensemble des langues d'entraînement actuelles.
 
