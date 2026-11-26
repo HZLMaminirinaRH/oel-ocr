@@ -64,10 +64,11 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
   - **`es` (`hidden_dim=160`, run `45709848350`, `epochs=60`)** : `Train CER = 0.5108`, `Val CER = 0.6895`, `Test CER = 0.6952`, `Test WER = 1.1133`, écart `Test - Train = +0.1844`.
   - **`es` (`hidden_dim=192`, run `45714264169`, `epochs=60`)** : `Train CER = 0.5446`, `Val CER = 0.7037`, `Test CER = 0.6889`, `Test WER = 1.0220`, écart `Test - Train = +0.1443`.
   - **`fr` (`hidden_dim=192`, run `45722733051`, `epochs=60`)** : `Train CER = 0.7044`, `Val CER = 0.6808`, `Test CER = 0.6891`, `Test WER = 1.5304`, écart `Test - Train = -0.0153`.
-- **Diagnostic qualitatif** : des répétitions de motifs courts persistent au décodage (par exemple `"th th..."` sur `vi`, `"a a aaa..."` sur `es` et `"Le e e e..."` sur `fr`), tandis que `hidden_dim=192` offre un compromis solide sur `Test CER` (`~0.689`) et une excellente stabilité de généralisation sur `fr` (`-0.0153`).
+  - **`fr` (`hidden_dim=256`, run `45726517517`, `epochs=80`)** : `Train CER = 0.7527`, `Val CER = 0.7304`, `Test CER = 0.7520`, `Test WER = 1.4123`, écart `Test - Train = -0.0008` (sous-apprentissage marqué par rapport à `hidden_dim=192`).
+- **Diagnostic qualitatif** : des répétitions de motifs courts persistent au décodage (`"th th..."` sur `vi`, `"a a aaa..."` sur `es`, `"Le e e e..."` et `"Les s s s... srs."` sur `fr`), tandis que `hidden_dim=192` offre le meilleur `Test CER` (`~0.689`) sur `es` et `fr`.
 
 ### Étapes logiques à suivre
-1. **Valider `fr` à `epochs=80`, `lr=0.005`, `hidden_dim=256`** : comparer directement l'impact d'une capacité cachée plus large (`256`) et d'un horizon à `80` époques sur `fr` par rapport au run `45722733051` (`hidden_dim=192`, `60` époques).
-2. **Consolider les hyperparamètres par langue avant la matrice complète** : n'étendre aux autres langues (`de`, `pl`, `cs`, `tr`) qu'une fois le compromis `hidden_dim` / `lr` / `epochs` / `patience` stabilisé et les répétitions de caractères en fin de ligne réduites.
+1. **Conserver `hidden_dim=192` comme base compacte et tester `vi` à `hidden_dim=192`** : vérifier si `hidden_dim=192` améliore aussi le `Test CER` (`0.7169` à `256`) et réduit les répétitions (`"th th..."`) sur `vi`.
+2. **Traiter la répétition de caractères en décodage / entraînement & consolider les langues (`de`, `pl`, `cs`, `tr`)** : stabiliser le comportement CTC avant de lancer la matrice complète.
 3. **Support direct des PDF (étape 7)** : strictement reporté tant que la convergence au niveau ligne n'est pas probante sur l'ensemble des langues d'entraînement actuelles.
 
