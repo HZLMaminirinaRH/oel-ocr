@@ -84,12 +84,34 @@ pub fn beam_decode_log_probs(
 }
 
 /// Variante du beam search CTC avec pénalité optionnelle sur les répétitions émises après un blanc.
+#[allow(dead_code)]
 pub fn beam_decode_log_probs_with_penalty(
     log_probs: &[f32],
     t_steps: usize,
     num_classes: usize,
     beam_width: usize,
     repeat_penalty: f64,
+) -> Result<String, String> {
+    beam_decode_log_probs_with_penalties(
+        log_probs,
+        t_steps,
+        num_classes,
+        beam_width,
+        repeat_penalty,
+        0.0,
+    )
+}
+
+/// Variante du beam search CTC avec pénalités sur :
+/// 1) les répétitions émises après un blanc (`blank_repeat_penalty`),
+/// 2) les répétitions d'un même caractère séparées par un espace (`spaced_repeat_penalty`).
+pub fn beam_decode_log_probs_with_penalties(
+    log_probs: &[f32],
+    t_steps: usize,
+    num_classes: usize,
+    beam_width: usize,
+    blank_repeat_penalty: f64,
+    spaced_repeat_penalty: f64,
 ) -> Result<String, String> {
     if beam_width == 0 {
         return Err("beam_width doit être supérieur à zéro.".to_string());
@@ -106,6 +128,18 @@ pub fn beam_decode_log_probs_with_penalty(
     }];
 
     let sym_count = num_classes.saturating_sub(1);
+
+    let space_id: Option<usize> = symbols.iter().position(|&ch| ch == ' ').map(|idx| idx + 1);
+    let blank_pen = if blank_repeat_penalty.is_finite() && blank_repeat_penalty > 0.0 {
+        blank_repeat_penalty
+    } else {
+        0.0
+    };
+    let spaced_pen = if spaced_repeat_penalty.is_finite() && spaced_repeat_penalty > 0.0 {
+        spaced_repeat_penalty
+    } else {
+        0.0
+    };
 
     for t in 0..t_steps {
         let row = &log_probs[t * num_classes..(t + 1) * num_classes];
@@ -130,16 +164,17 @@ pub fn beam_decode_log_probs_with_penalty(
                     // - depuis p_blank, un nouveau caractère identique est émis après un blanc
                     let mut extended = hyp.seq.clone();
                     extended.push(c_id);
-                    let penalty = if repeat_penalty.is_finite() && repeat_penalty > 0.0 {
-                        repeat_penalty
-                    } else {
-                        0.0
-                    };
-                    accumulate_non_blank(&mut next_map, &extended, hyp.p_blank + lp_c - penalty);
+                    accumulate_non_blank(&mut next_map, &extended, hyp.p_blank + lp_c - blank_pen);
                 } else {
                     let mut extended = hyp.seq.clone();
                     extended.push(c_id);
-                    accumulate_non_blank(&mut next_map, &extended, cur_total + lp_c);
+                    let is_spaced_repeat = space_id.is_some()
+                        && last_sym == space_id
+                        && Some(c_id) != space_id
+                        && hyp.seq.len() >= 2
+                        && hyp.seq[hyp.seq.len() - 2] == c_id;
+                    let extra_pen = if is_spaced_repeat { spaced_pen } else { 0.0 };
+                    accumulate_non_blank(&mut next_map, &extended, cur_total + lp_c - extra_pen);
                 }
             }
         }
@@ -283,6 +318,26 @@ mod tests {
         let penalized = beam_decode_log_probs_with_penalty(&lp, t_steps, c, 4, 0.5).unwrap();
         assert!(!unpenalized.is_empty());
         assert!(penalized.chars().count() <= unpenalized.chars().count());
+    }
+
+    #[test]
+    fn beam_decode_penalizes_space_separated_char_repeats() {
+        let a_id = alphabet::encode("a").unwrap()[0];
+        let sp_id = alphabet::encode(" ").unwrap()[0];
+        let c = alphabet::symbols().len() + 1;
+        let seq_ids = [a_id, sp_id, a_id, sp_id, a_id];
+        let t_steps = seq_ids.len();
+        let mut lp = vec![-12.0_f32; t_steps * c];
+        for (t, &id) in seq_ids.iter().enumerate() {
+            lp[t * c + id] = -0.15;
+        }
+
+        let low_pen = beam_decode_log_probs_with_penalties(&lp, t_steps, c, 4, 0.25, 0.0).unwrap();
+        let high_pen =
+            beam_decode_log_probs_with_penalties(&lp, t_steps, c, 4, 0.35, 0.75).unwrap();
+        let spaces_low = low_pen.chars().filter(|&ch| ch == ' ').count();
+        let spaces_high = high_pen.chars().filter(|&ch| ch == ' ').count();
+        assert!(spaces_high <= spaces_low);
     }
 
     #[test]

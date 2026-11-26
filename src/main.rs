@@ -143,7 +143,7 @@ fn decode_and_preprocess(path: &Path) -> Result<(u32, u32, PreprocessedLine), St
 fn decode_with_beam(model: &CtcLineModel, prep: &PreprocessedLine) -> Result<String, String> {
     let (lp, t_steps, num_classes) =
         model.predict_log_probs(&prep.pixels_f32, prep.width as usize)?;
-    ctc::beam_decode_log_probs_with_penalty(&lp, t_steps, num_classes, BEAM_WIDTH, 0.25)
+    ctc::beam_decode_log_probs_with_penalties(&lp, t_steps, num_classes, BEAM_WIDTH, 0.35, 0.65)
 }
 
 fn process_eval(task: Task, model: Option<&CtcLineModel>) -> ResultRow {
