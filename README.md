@@ -59,6 +59,7 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
 - **Arrêt anticipé & checkpointing (`--val`, `--patience`)** : implémentés dans `src/main.rs` et activés dans `.github/workflows/train-multi.yml`, avec sauvegarde automatique des poids sur le meilleur `Val CER` et arrêt anticipé dès que la validation cesse de progresser.
 - **Pipeline d'entraînement et d'évaluation en Rust** : entraînement CTC / GRU bidirectionnelle en pur Rust (`cargo run --release -- train ...`) et agrégation des métriques via `scripts/summarize_metrics.py` vers `~/storage/downloads/oel-ocr-metrics`.
 - **Variations synthétiques ciblées sur `train` (`scripts/gen_synth_lang.sh`)** : repli de police optionnel et légères perturbations visuelles (flou léger, bruit gaussien atténué) réservées au split `train` tout en conservant `val` et `test` intacts.
+- **Décodage CTC & plancher LR (`src/ctc.rs`, `src/main.rs`)** : ajout de `beam_decode_log_probs_with_penalty` (`repeat_penalty = 0.25` sur les répétitions après blanc) et relèvement du plancher de `eff_lr` (`1.0 - 0.5 * progress`).
 - **Base complète des 7 langues (`hidden_dim=192`, `epochs=60`, `lr=0.005`)** :
   - **`de` (run `45736952835`)** : `Train CER = 0.1762` (`WER = 0.6199`), `Val CER = 0.2572` (`WER = 0.7508`), `Test CER = 0.2758` (`WER = 0.8071`), écart `Test - Train = +0.0996`.
   - **`fr` (run `45722733051`)** : `Train CER = 0.7044` (`WER = 1.3671`), `Val CER = 0.6808` (`WER = 1.4298`), `Test CER = 0.6891` (`WER = 1.5304`), écart `Test - Train = -0.0153`.
@@ -67,11 +68,12 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
   - **`tr` (run `45749549902`)** : `Train CER = 0.6554` (`WER = 1.1405`), `Val CER = 0.6871` (`WER = 1.1550`), `Test CER = 0.7352` (`WER = 1.0250`), écart `Test - Train = +0.0797`.
   - **`cs` (run `45746455787`)** : `Train CER = 0.5274` (`WER = 0.9621`), `Val CER = 0.7434` (`WER = 1.0500`), `Test CER = 0.7832` (`WER = 1.0033`), écart `Test - Train = +0.2558`.
   - **`pl` (run `45744680088`)** : `Train CER = 0.8082` (`WER = 1.0078`), `Val CER = 0.7955` (`WER = 1.0000`), `Test CER = 0.8220` (`WER = 1.0000`), écart `Test - Train = +0.0138`.
-- **Suivi post-variations synthétiques (`hidden_dim=192`, `lr=0.005`)** :
-  - **`cs` (run `45756533850`)** : `Train CER = 0.6664` (`WER = 0.9600`), `Val CER = 0.7730` (`WER = 1.0300`), `Test CER = 0.7861` (`WER = 1.0083`), écart `Test - Train = +0.1197` (baisse de `-0.1361` de l'écart par rapport au run `45746455787`).
+- **Suivi post-ajustements (`hidden_dim=192`, `lr=0.005`)** :
+  - **`cs` (run `45756533850`)** : `Train CER = 0.6664` (`WER = 0.9600`), `Val CER = 0.7730` (`WER = 1.0300`), `Test CER = 0.7861` (`WER = 1.0083`), écart `Test - Train = +0.1197` (baisse de `-0.1361` de l'écart).
+  - **`pl` (run `45759693319`, `epochs=80`)** : `Train CER = 0.8478` (`WER = 1.0160`), `Val CER = 0.8578` (`WER = 1.0000`), `Test CER = 0.8449` (`WER = 1.0000`), écart `Test - Train = -0.0029` (disparition des répétitions en boucle `"Uasaa a a aana."`, mais sous-apprentissage persistant à `lr=0.005`).
 
 ### Étapes logiques à suivre
-1. **Ajuster l'entraînement et le décodage CTC** : cibler les répétitions de motifs en fin de ligne (`"d de dý ded"`, `"na na"`, `"a a aaa..."`, `"Le e e e..."`, `"Annnnnnn..."`) et le sous-apprentissage sur les langues difficiles (`pl` à `Train CER = 0.8082`).
-2. **Étendre la validation post-ajustement aux langues à fort écart / sous-apprentissage** (`cs`, `pl`, `vi`, `es`) tout en surveillant `de`.
+1. **Débloquer le sous-apprentissage sur `pl` (et valider sur `fr`/`cs`/`de`)** : tester un pas d'apprentissage plus élevé (`lr=0.01` ou `0.012`) sur `pl` et vérifier le comportement du décodage avec pénalité sur `fr` ou `cs`.
+2. **Consolider les langues à fort écart ou `WER` élevé** une fois le réglage d'apprentissage stabilisé.
 3. **Support direct des PDF (étape 7)** : strictement reporté tant que la convergence au niveau ligne n'est pas probante sur l'ensemble des langues d'entraînement actuelles.
 
