@@ -59,7 +59,7 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
 - **Arrêt anticipé & checkpointing (`--val`, `--patience`)** : implémentés dans `src/main.rs` et activés dans `.github/workflows/train-multi.yml`, avec sauvegarde automatique des poids sur le meilleur `Val CER` et arrêt anticipé dès que la validation cesse de progresser.
 - **Pipeline d'entraînement et d'évaluation en Rust** : entraînement CTC / GRU bidirectionnelle en pur Rust (`cargo run --release -- train ...`) et agrégation des métriques via `scripts/summarize_metrics.py` vers `~/storage/downloads/oel-ocr-metrics`.
 - **Variations synthétiques ciblées sur `train` (`scripts/gen_synth_lang.sh`)** : repli de police optionnel et légères perturbations visuelles (flou léger, bruit gaussien atténué) réservées au split `train` tout en conservant `val` et `test` intacts.
-- **Décodage CTC & plancher LR (`src/ctc.rs`, `src/main.rs`)** : ajout de `beam_decode_log_probs_with_penalties` (`0.35` après blanc, `0.65` sur répétition espacée d'un caractère) et relèvement du plancher de `eff_lr` (`1.0 - 0.5 * progress`).
+- **Décodage CTC & plancher LR (`src/ctc.rs`, `src/main.rs`)** : ajout de `beam_decode_log_probs_with_penalties` (`0.35` après blanc, `0.65` sur répétition espacée sur une fenêtre de 3 symboles précédents) et relèvement du plancher de `eff_lr` (`1.0 - 0.5 * progress`).
 - **Base complète des 7 langues (`hidden_dim=192`, `epochs=60`, `lr=0.005`)** :
   - **`de` (run `45736952835`)** : `Train CER = 0.1762` (`WER = 0.6199`), `Val CER = 0.2572` (`WER = 0.7508`), `Test CER = 0.2758` (`WER = 0.8071`), écart `Test - Train = +0.0996`.
   - **`fr` (run `45722733051`)** : `Train CER = 0.7044` (`WER = 1.3671`), `Val CER = 0.6808` (`WER = 1.4298`), `Test CER = 0.6891` (`WER = 1.5304`), écart `Test - Train = -0.0153`.
@@ -72,10 +72,11 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
   - **`cs` (run `45756533850`, `lr=0.005`)** : `Train CER = 0.6664` (`WER = 0.9600`), `Val CER = 0.7730` (`WER = 1.0300`), `Test CER = 0.7861` (`WER = 1.0083`), écart `Test - Train = +0.1197`.
   - **`pl` (run `45759693319`, `epochs=80`, `lr=0.005`)** : `Train CER = 0.8478` (`WER = 1.0160`), `Val CER = 0.8578` (`WER = 1.0000`), `Test CER = 0.8449` (`WER = 1.0000`), écart `Test - Train = -0.0029`.
   - **`pl` (run `45798875921`, `epochs=80`, `lr=0.01`, pén. `0.25`)** : `Train CER = 0.7766` (`WER = 1.8098`), `Val CER = 0.7731` (`WER = 1.7200`), `Test CER = 0.7881` (`WER = 1.7340`), écart `Test - Train = +0.0115`.
-  - **`pl` (run `45809291425`, `epochs=80`, `lr=0.01`, pén. `0.35` / `0.65`)** : `Train CER = 0.7687` (`WER = 2.5130`), `Val CER = 0.7627` (`WER = 2.5450`), `Test CER = 0.7758` (`WER = 2.6474`), écart `Test - Train = +0.0071` (`Test CER` en baisse à `0.7758`, mais alternances espacées `"K s a s a s a s a..."` faisant monter le `WER` à `2.6474`).
+  - **`pl` (run `45809291425`, `epochs=80`, `lr=0.01`, pén. `0.35` / `0.65`, index `-2`)** : `Train CER = 0.7687` (`WER = 2.5130`), `Val CER = 0.7627` (`WER = 2.5450`), `Test CER = 0.7758` (`WER = 2.6474`), écart `Test - Train = +0.0071`.
+  - **`pl` (run `45816257886`, `epochs=80`, `lr=0.01`, pén. `0.35` / `0.65`, fenêtre `3`)** : `Train CER = 0.7231` (`WER = 0.9831`), `Val CER = 0.7635` (`WER = 1.1000`), `Test CER = 0.8122` (`WER = 1.0424`), écart `Test - Train = +0.0891` (`WER` ramené à `1.0424`, mais `Test CER` remonté de `0.7758` à `0.8122`).
 
 ### Étapes logiques à suivre
-1. **Couper les alternances de caractères espacés (`"K s a s a s a..."`, `WER = 2.6474`)** : étendre la pénalité de répétition espacée dans `src/ctc.rs` pour détecter aussi une réapparition récente d'un caractère dans les derniers symboles après un espace (et non uniquement à `len - 2`), tout en préservant les mots légitimes.
-2. **Valider sur `pl` puis étendre à `cs`, `fr`, `de`** une fois le `WER` ramené à un niveau maîtrisé.
+1. **Affiner l'équilibre `CER` / `WER` sur `pl` (et tester l'impact sur `fr` ou `cs`)** : assouplir légèrement la pénalité espacée (ex. `0.45` au lieu de `0.65` sur la fenêtre de 3 symboles) pour conserver un `WER` proche de `1.0` sans dégrader le `Test CER` (`0.7758` -> viser `<= 0.78`).
+2. **Consolider la convergence sur les langues à diacritiques (`pl`, `cs`, `vi`, `tr`)** sans dégrader `de`.
 3. **Support direct des PDF (étape 7)** : strictement reporté tant que la convergence au niveau ligne n'est pas probante sur l'ensemble des langues d'entraînement actuelles.
 
