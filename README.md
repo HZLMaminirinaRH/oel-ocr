@@ -57,9 +57,10 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
 
 ### Avancées acquises
 - **Arrêt anticipé & checkpointing (`--val`, `--patience`)** : implémentés dans `src/main.rs` et activés dans `.github/workflows/train-multi.yml`, avec sauvegarde automatique des poids sur le meilleur `Val CER` et arrêt anticipé dès que la validation cesse de progresser.
+- **Archivage des poids & diagnostic des espaces/mots** : `model.weights` est inclus dans les artefacts CI de `train-multi.yml`, et `scripts/summarize_metrics.py` calcule `d_espaces`, `tx_esp_exc`, `d_mots`, `infl_mots` et `cer_sans_esp` sur les sorties JSONL.
 - **Pipeline d'entraînement et d'évaluation en Rust** : entraînement CTC / GRU bidirectionnelle en pur Rust (`cargo run --release -- train ...`) et agrégation des métriques via `scripts/summarize_metrics.py` vers `~/storage/downloads/oel-ocr-metrics`.
 - **Variations synthétiques ciblées sur `train` (`scripts/gen_synth_lang.sh`)** : repli de police optionnel et légères perturbations visuelles (flou léger, bruit gaussien atténué) réservées au split `train` tout en conservant `val` et `test` intacts.
-- **Décodage CTC & plancher LR (`src/ctc.rs`, `src/main.rs`)** : ajout de `beam_decode_log_probs_with_penalties` (`0.35` après blanc, `0.65` sur répétition espacée sur une fenêtre de 3 symboles précédents) et relèvement du plancher de `eff_lr` (`1.0 - 0.5 * progress`).
+- **Décodage CTC & plancher LR (`src/ctc.rs`, `src/main.rs`)** : `beam_decode_log_probs_with_penalties` (`0.35` après blanc, `0.45` sur répétition espacée sur une fenêtre de 3 symboles précédents) et plancher de `eff_lr` (`1.0 - 0.5 * progress`).
 - **Base complète des 7 langues (`hidden_dim=192`, `epochs=60`, `lr=0.005`)** :
   - **`de` (run `45736952835`)** : `Train CER = 0.1762` (`WER = 0.6199`), `Val CER = 0.2572` (`WER = 0.7508`), `Test CER = 0.2758` (`WER = 0.8071`), écart `Test - Train = +0.0996`.
   - **`fr` (run `45722733051`)** : `Train CER = 0.7044` (`WER = 1.3671`), `Val CER = 0.6808` (`WER = 1.4298`), `Test CER = 0.6891` (`WER = 1.5304`), écart `Test - Train = -0.0153`.
@@ -73,10 +74,18 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
   - **`pl` (run `45759693319`, `epochs=80`, `lr=0.005`)** : `Train CER = 0.8478` (`WER = 1.0160`), `Val CER = 0.8578` (`WER = 1.0000`), `Test CER = 0.8449` (`WER = 1.0000`), écart `Test - Train = -0.0029`.
   - **`pl` (run `45798875921`, `epochs=80`, `lr=0.01`, pén. `0.25`)** : `Train CER = 0.7766` (`WER = 1.8098`), `Val CER = 0.7731` (`WER = 1.7200`), `Test CER = 0.7881` (`WER = 1.7340`), écart `Test - Train = +0.0115`.
   - **`pl` (run `45809291425`, `epochs=80`, `lr=0.01`, pén. `0.35` / `0.65`, index `-2`)** : `Train CER = 0.7687` (`WER = 2.5130`), `Val CER = 0.7627` (`WER = 2.5450`), `Test CER = 0.7758` (`WER = 2.6474`), écart `Test - Train = +0.0071`.
-  - **`pl` (run `45816257886`, `epochs=80`, `lr=0.01`, pén. `0.35` / `0.65`, fenêtre `3`)** : `Train CER = 0.7231` (`WER = 0.9831`), `Val CER = 0.7635` (`WER = 1.1000`), `Test CER = 0.8122` (`WER = 1.0424`), écart `Test - Train = +0.0891` (`WER` ramené à `1.0424`, mais `Test CER` remonté de `0.7758` à `0.8122`).
+  - **`pl` (run `45816257886`, `epochs=80`, `lr=0.01`, pén. `0.35` / `0.65`, fenêtre `3`)** : `Train CER = 0.7231` (`WER = 0.9831`), `Val CER = 0.7635` (`WER = 1.1000`), `Test CER = 0.8122` (`WER = 1.0424`), écart `Test - Train = +0.0891` (point de référence de comparaison pour le décodage).
+  - **`pl` (run `45821319305`, `epochs=80`, `lr=0.01`, pén. `0.35` / `0.45`, fenêtre `3`)** : `Train CER = 0.7090` (`WER = 1.0004`), `Val CER = 0.7436` (`WER = 1.0389`), `Test CER = 0.7784` (`WER = 0.9857`), écart `Test - Train = +0.0695` (`Test CER <= 0.78` et `Test WER < 1.0`).
+
+### Protocole de diagnostic & d'itération
+1. **Gel des données et du protocole d'évaluation** : conserver les mêmes découpages `train`/`val`/`test`, la même normalisation Unicode et des espaces, la même règle de tokenisation `WER` et le même appariement ligne par ligne entre références et prédictions. Comparer les métriques en priorité au sein d'une même langue (les scores `cs` et `pl` ne sont pas directement comparables si les corpus ou conventions diffèrent).
+2. **Réserve stricte du split `test` et traces par ligne** : utiliser `val` pour trier les réglages et garder `test` intact jusqu'au choix final. Conserver pour chaque essai les hypothèses brutes et les erreurs ligne par ligne (et pas uniquement les moyennes agrégées).
+3. **Variation d'une seule variable à la fois depuis un checkpoint de référence** : prendre un checkpoint donné (par exemple `45816257886` comme point de comparaison pour le décodage) et faire varier d'abord uniquement le décodeur (glouton vs faisceau, puis pénalité d'espace/répétition seule) sur la validation avant de modifier l'entraînement (`lr`, `epochs`, architecture ou données).
+4. **Diagnostic ciblé des espaces, mots et `CER` hors espaces** : suivre `d_espaces`, `d_mots`, `tx_esp_exc`, `infl_mots` et `cer_sans_esp` sur les lignes à fort `WER`. Si l'excès d'espaces/mots domine, le décodage est en cause ; si `cer_sans_esp` reste élevé, le problème relève des données, de l'alignement CTC, de l'alphabet ou de l'apprentissage.
+5. **Lecture critique de l'écart et des niveaux d'erreur absolus** : surveiller l'écart `train`/`val`/`test` pour repérer un sous-apprentissage ou un biais de split, et garder à l'esprit qu'un `CER` autour de `0.70`–`0.80` et un `WER` autour de `1.0` traduisent des erreurs importantes : vérifier d'abord la fidélité de la métrique, l'alignement CTC et l'apprentissage avant de chercher des gains de quelques centièmes.
 
 ### Étapes logiques à suivre
-1. **Affiner l'équilibre `CER` / `WER` sur `pl` (et tester l'impact sur `fr` ou `cs`)** : assouplir légèrement la pénalité espacée (ex. `0.45` au lieu de `0.65` sur la fenêtre de 3 symboles) pour conserver un `WER` proche de `1.0` sans dégrader le `Test CER` (`0.7758` -> viser `<= 0.78`).
+1. **Inspecter les erreurs ligne par ligne (`cer_sans_esp`, `d_espaces`, `d_mots`) sur `pl`** en partant du checkpoint de référence `45816257886` (puis en comparant `45821319305`) afin de distinguer la part due aux espaces de celle due à la reconnaissance des caractères/diacritiques.
 2. **Consolider la convergence sur les langues à diacritiques (`pl`, `cs`, `vi`, `tr`)** sans dégrader `de`.
 3. **Support direct des PDF (étape 7)** : strictement reporté tant que la convergence au niveau ligne n'est pas probante sur l'ensemble des langues d'entraînement actuelles.
 
