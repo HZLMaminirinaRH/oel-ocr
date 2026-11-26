@@ -59,16 +59,17 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
 - **Arrêt anticipé & checkpointing (`--val`, `--patience`)** : implémentés dans `src/main.rs` et activés dans `.github/workflows/train-multi.yml`, avec sauvegarde automatique des poids sur le meilleur `Val CER` et arrêt anticipé dès que la validation cesse de progresser.
 - **Pipeline d'entraînement et d'évaluation en Rust** : entraînement CTC / GRU bidirectionnelle en pur Rust (`cargo run --release -- train ...`) et agrégation des métriques via `scripts/summarize_metrics.py` vers `~/storage/downloads/oel-ocr-metrics`.
 - **Benchmarks de référence (`lr=0.005`)** :
-  - **`vi` (run `45638710235`, `hidden_dim=256`, `epochs=160`, arrêt anticipé à l'époque 105/160)** : meilleur `Val CER = 0.7038` atteint dès l'époque 5, `Train CER = 0.7065`, `Test CER = 0.7169`, `Test WER = 1.0619`, écart `Test - Train = +0.0104`.
+  - **`vi` (`hidden_dim=256`, run `45638710235`, `epochs=160`, arrêt anticipé à l'époque 105/160)** : meilleur `Val CER = 0.7038` atteint dès l'époque 5, `Train CER = 0.7065`, `Test CER = 0.7169`, `Test WER = 1.0619`, écart `Test - Train = +0.0104`.
+  - **`vi` (`hidden_dim=192`, run `45733183856`, `epochs=60`)** : `Train CER = 0.5514`, `Val CER = 0.6831`, `Test CER = 0.7038`, `Test WER = 1.0786`, écart `Test - Train = +0.1524`.
   - **`es` (`hidden_dim=256`, run `45650542423`, `epochs=80`)** : `Train CER = 0.6761`, `Val CER = 0.6985`, `Test CER = 0.6941`, `Test WER = 1.9437`, écart `Test - Train = +0.0180`.
   - **`es` (`hidden_dim=160`, run `45709848350`, `epochs=60`)** : `Train CER = 0.5108`, `Val CER = 0.6895`, `Test CER = 0.6952`, `Test WER = 1.1133`, écart `Test - Train = +0.1844`.
   - **`es` (`hidden_dim=192`, run `45714264169`, `epochs=60`)** : `Train CER = 0.5446`, `Val CER = 0.7037`, `Test CER = 0.6889`, `Test WER = 1.0220`, écart `Test - Train = +0.1443`.
   - **`fr` (`hidden_dim=192`, run `45722733051`, `epochs=60`)** : `Train CER = 0.7044`, `Val CER = 0.6808`, `Test CER = 0.6891`, `Test WER = 1.5304`, écart `Test - Train = -0.0153`.
   - **`fr` (`hidden_dim=256`, run `45726517517`, `epochs=80`)** : `Train CER = 0.7527`, `Val CER = 0.7304`, `Test CER = 0.7520`, `Test WER = 1.4123`, écart `Test - Train = -0.0008` (sous-apprentissage marqué par rapport à `hidden_dim=192`).
-- **Diagnostic qualitatif** : des répétitions de motifs courts persistent au décodage (`"th th..."` sur `vi`, `"a a aaa..."` sur `es`, `"Le e e e..."` et `"Les s s s... srs."` sur `fr`), tandis que `hidden_dim=192` offre le meilleur `Test CER` (`~0.689`) sur `es` et `fr`.
+- **Diagnostic qualitatif** : `hidden_dim=192` (`epochs=60`, `lr=0.005`) s'impose comme le compromis le plus régulier sur `es`, `fr` et `vi` (`Test CER` entre `0.6889` et `0.7038`), mais des répétitions de motifs courts persistent en fin de séquence (`"a a aaa..."`, `"Le e e e..."`, `"t ti ti ti g."`).
 
 ### Étapes logiques à suivre
-1. **Conserver `hidden_dim=192` comme base compacte et tester `vi` à `hidden_dim=192`** : vérifier si `hidden_dim=192` améliore aussi le `Test CER` (`0.7169` à `256`) et réduit les répétitions (`"th th..."`) sur `vi`.
-2. **Traiter la répétition de caractères en décodage / entraînement & consolider les langues (`de`, `pl`, `cs`, `tr`)** : stabiliser le comportement CTC avant de lancer la matrice complète.
+1. **Enchaîner les langues restantes (`de`, `pl`, `cs`, `tr`) avec `hidden_dim=192`, `epochs=60`, `lr=0.005`** : collecter les métriques de référence sur chaque langue manquante pour établir un bilan complet des 7 langues.
+2. **Traiter les répétitions de motifs & l'écart de généralisation** : ajuster la régularisation / diversité des données synthétiques et le décodage CTC une fois la base des 7 langues posée.
 3. **Support direct des PDF (étape 7)** : strictement reporté tant que la convergence au niveau ligne n'est pas probante sur l'ensemble des langues d'entraînement actuelles.
 
