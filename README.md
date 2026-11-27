@@ -89,3 +89,12 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
 2. **Consolider la convergence sur les langues à diacritiques (`pl`, `cs`, `vi`, `tr`)** sans dégrader `de`.
 3. **Support direct des PDF (étape 7)** : strictement reporté tant que la convergence au niveau ligne n'est pas probante sur l'ensemble des langues d'entraînement actuelles.
 
+
+## État d'avancement — Pipeline & stabilisation `pl` (Novembre 2026)
+
+* **Outillage unifié :** `scripts/summarize_metrics.py` (rapports détaillés et `spacing_word_diagnostics`) et `scripts/compile_runs.py` (compilation multi-runs `.txt` dans `~/storage/downloads/oel-ocr-metrics/`) partagent la même logique d'extraction.
+* **Décodage & corpus `pl` :** réglage de pénalité CTC beam search à `0.45` et corpus synthétique `pl` élargi sans chevauchement (`152` train / `25` val / `25` test) via `gen_pl()` dans `scripts/gen_synth_lang.sh`.
+* **Diagnostic `pl` (`hidden_dim=192`, `epochs=150`) :**
+  * `lr=0.01` (`run 45952536822`) : blocage répétitif (`CER` ~`0.77–0.78`, `WER` ~`1.62–1.66`).
+  * `lr=0.003` (`run 45961392417`) : levée du blocage mono-motif et baisse notable des erreurs (`train` `CER=0.6449` / `WER=1.1872`, `val` `CER=0.7350` / `WER=1.2269`, `test` `CER=0.7300` / `WER=1.2585`, écart `Test - Train = +0.0850`).
+* **Prochaine étape :** porter l'évaluation et les mesures probantes sur `vi` (forte richesse de diacritiques) ; prise en charge directe des PDF (étape 7) différée jusqu'à convergence ligne validée sur les langues d'entraînement.

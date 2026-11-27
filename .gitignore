@@ -9,3 +9,5 @@ data/lines_es/
 data/lines_de/
 data/lines_mg/
 runs/
+__pycache__/
+*.py[cod]
