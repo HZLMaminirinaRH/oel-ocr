@@ -691,6 +691,36 @@ Ważna uwaga: zachowaj to potwierdzenie.
 Sygnatura akt nr 42, sekcja B.
 Ulga obowiązuje od 14 roku życia.
 W południe stołówka wydaje ciepły posiłek.
+Ćma przysiadła na żelaznej poręczy przy schodach.
+Łąka za wsią pachnie ziołami po deszczu.
+Żołnierz i żeglarz wrócili przed zmrokiem.
+Świadectwo ukończenia kursu leży na biurku.
+Źródła historyczne potwierdzają ten zapis.
+Złóż wniosek w kancelarii do godziny czternastej.
+Książka leży na półce obok słownika.
+Przystanek autobusowy znajduje się za zakrętem.
+Szybka odpowiedź ułatwia dalszą pracę.
+Otwarcie nowej sali zaplanowano na wtorek.
+Każdy egzemplarz posiada numer seryjny.
+Ścieżka rowerowa biegnie wzdłuż brzegu.
+Wizyta lekarska odbywa się w gabinecie numer 5.
+Notatka zawiera krótkie streszczenie spotkania.
+Zespół techniczny sprawdza połączenie sieciowe.
+Młody pracownik uczy się obsługi systemu.
+Punkt informacyjny pomaga przyjezdnych rano.
+Świeże pieczywo trafia do sklepu o świcie.
+Ostatni pociąg odjeżdża tuż przed północą.
+Zapisz uwagi na odwrocie formularza.
+Przejście podziemne prowadzi na peron trzeci.
+Krótka notatka przypomina o ważnym terminie.
+Ciepły płaszcz przyda się na wieczornym spacerze.
+Żywy ruch trwa na ulicy od samego rana.
+Mały mostek łączy oba brzegi strumienia.
+Łagodny wiatr przesuwa lekkie obłoki.
+Odbiór zamówień odbywa się w okienku numer 2.
+Każda zmiana harmonogramu jest ogłaszana wcześniej.
+Wniosek należy wypełnić czytelnym pismem.
+Bilet powrotny zachowuje ważność przez miesiąc.
 LINES
 
   render_lines "pl" "val" 28 21 << 'LINES'
@@ -704,6 +734,21 @@ Kierowca czeka w pobliżu przystanku.
 Instrukcja wyjaśnia obsługę urządzenia.
 Prace są sprawdzane z dużą starannością.
 Wieczorem o tej porze roku szybko robi się ciemno.
+Łącznik między budynkami jest zamknięty dziś.
+Świst wiatru słychać w wysokich koronach drzew.
+Źrebak biegnie swobodnie po zielonej łące.
+Żegluga po rzece rusza z początkiem wiosny.
+Ćwiczenie praktyczne trwa półtorej godziny.
+Nasz sąsiad przyniósł świeże jabłka z sadu.
+Wiadomości lokalne ukazują się co piątek.
+Każdy formularz wymaga podpisu wnioskodawcy.
+Trasa objazdu prowadzi przez nową obwodnicę.
+Bilet grupowy obejmuje co najmniej dziesięć osób.
+Mała kawiarenka przyciąga zapach świeżej kawy.
+Stara brama prowadzi na wewnętrzny dziedziniec.
+Zestawienie kosztów znajduje się na ostatniej stronie.
+Poranna mgła unosi się nad doliną.
+Każda prośba jest rozpatrywana po kolei.
 LINES
 
   render_lines "pl" "test" 24 27 << 'LINES'
@@ -717,6 +762,21 @@ Każde zgłoszenie jest dokładnie weryfikowane.
 Następny odjazd wypada o dwudziestej.
 Arkusze leżą posegregowane w teczce.
 Przejazd trwa około czterdziestu minut.
+Łódź portowa cumuje przy nabrzeżu rano.
+Świergot ptaków budzi mieszkańców o świcie.
+Źródłowa woda jest chłodna i przejrzysta.
+Życie w małym miasteczku płynie spokojnie.
+Ćwiczymy czytanie ze zrozumieniem każdego dnia.
+Nowy regulamin wchodzi w życie od poniedziałku.
+Kasa czynna jest od siódmej do osiemnastej.
+Każdy pokój ma osobne wejście z korytarza.
+W pociągu obowiązuje całkowity zakaz palenia.
+Spis treści znajduje się na początku tomu.
+Droga przez las jest teraz przejezdna.
+Kierownik zmiany zatwierdza grafik na tydzień.
+Małe okienko w dachu wpuszcza dużo światła.
+Każdy egzemplarz przechodzi kontrolę jakości.
+Wieczorna rozmowa trwała dłużej niż zwykle.
 LINES
 
   check_no_overlap "pl"
