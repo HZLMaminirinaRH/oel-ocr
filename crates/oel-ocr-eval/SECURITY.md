@@ -25,3 +25,7 @@ Nous visons un accusé de réception sous **168 heures** (7 jours ouvrés maximu
 Sont concernés le code de `oel-ocr` et de `oel-ocr-eval`, ainsi que les configurations de publication maintenues dans ce dépôt.
 
 Les vulnérabilités propres à une dépendance doivent également être signalées à son mainteneur ; nous évaluerons leur impact sur ce projet.
+
+## Empreintes d'intégrité (`0.1.0` empaqueté)
+
+- `oel-ocr-eval-0.1.0.crate` (SHA-256) : `8f6c2a14ae4120f5a00a4e8bec9ad458f473bec2982cf19c6ec5d15f1dfc5bf2`

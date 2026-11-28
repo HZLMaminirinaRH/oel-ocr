@@ -407,3 +407,48 @@ mod extended_tests {
         assert_eq!(d_esp("", "a b"), 1);
     }
 }
+
+#[cfg(test)]
+mod debug_protocol_tests {
+    use super::*;
+
+    #[test]
+    fn reference_lines_exact_match_and_single_edits() {
+        let refs = [
+            "bonjour tout le monde",
+            "élève où ça va",
+            "château d été paisible",
+            "ligne simple avec espaces",
+        ];
+
+        for r in refs {
+            let ev = evaluate_line(r, r);
+            assert_eq!(ev.cer, 0.0);
+            assert_eq!(ev.wer, 0.0);
+            assert_eq!(ev.cer_sans_esp, 0.0);
+            assert_eq!(ev.d_mots, 0);
+            assert_eq!(ev.d_esp, 0);
+            assert_eq!(ev.edit_distance, 0);
+        }
+
+        // Modification d'un caractère accentué ('é' -> 'e')
+        let sub_ev = evaluate_line("élève où ça va", "eleve où ça va");
+        assert!(sub_ev.edit_distance >= 1);
+        assert!(sub_ev.cer > 0.0);
+        assert_eq!(sub_ev.d_mots, 0);
+
+        // Suppression d'un mot complet ("tout ") -> d_mots < 0
+        let del_ev = evaluate_line("bonjour tout le monde", "bonjour le monde");
+        assert!(del_ev.d_mots < 0);
+        assert!(del_ev.d_esp < 0);
+        assert!(del_ev.wer > 0.0);
+
+        // Insertion d'un mot ("très ") -> d_mots > 0
+        let ins_ev = evaluate_line(
+            "ligne simple avec espaces",
+            "ligne très simple avec espaces",
+        );
+        assert!(ins_ev.d_mots > 0);
+        assert!(ins_ev.d_esp > 0);
+    }
+}
