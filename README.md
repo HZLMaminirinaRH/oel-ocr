@@ -98,3 +98,21 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
   * `lr=0.01` (`run 45952536822`) : blocage répétitif (`CER` ~`0.77–0.78`, `WER` ~`1.62–1.66`).
   * `lr=0.003` (`run 45961392417`) : levée du blocage mono-motif et baisse notable des erreurs (`train` `CER=0.6449` / `WER=1.1872`, `val` `CER=0.7350` / `WER=1.2269`, `test` `CER=0.7300` / `WER=1.2585`, écart `Test - Train = +0.0850`).
 * **Prochaine étape :** porter l'évaluation et les mesures probantes sur `vi` (forte richesse de diacritiques) ; prise en charge directe des PDF (étape 7) différée jusqu'à convergence ligne validée sur les langues d'entraînement.
+
+## Voie recommandée & Ordre d'exécution pragmatique
+
+### Voie recommandée : hyperparamètres, données et cibles réalistes
+
+| Axe | Réglage / action recommandé | Cible attendue (`CER` / `WER`) | Justification technique |
+| :--- | :--- | :--- | :--- |
+| **Architecture (`hidden_dim`)** | `192` (plutôt que `96` par défaut dans `train-multi.yml`) | `train CER < 0.25`, `val/test CER` en baisse régulière | `96` est trop étroit pour des séquences multilingues d'environ 40 caractères ; `192` offre un meilleur compromis capacité / temps CPU. |
+| **Taux d'apprentissage (`lr`)** | `0.003` (plutôt que `0.01`) | Courbe `CER` / `loss` stable sans rebonds d'un run à l'autre | `0.01` sur ~150 exemples avec CTC est agressif et favorise l'instabilité ou l'effondrement vers des motifs courts ou répétés. |
+| **Époques & `patience`** | `100` à `150` époques avec `patience = 35` (ou `40`) | Convergence effective avant arrêt anticipé | À `lr=0.003` sur ~150 lignes, `60` époques avec `patience=20` coupent souvent l'entraînement avant la stabilisation des diacritiques et espaces. |
+| **Volume & diversité des lignes (`vi`, `pl`)** | Étendre le corpus `train` de ~150 à au moins `500–1 000+` lignes variées (phrases, chiffres, heures, ponctuation) | Réduction nette de l'écart `train` vs `test` et `len_ratio` proche de `0.90–1.00` | Plus de phrases distinctes limite le surapprentissage lexical sur ~800–1 000 mots et réduit les boucles syllabiques. |
+| **Rendu & prétraitement (`1200x80` -> `480x32`)** | Aligner la difficulté visuelle de `val`/`test` avec `train` (ou modérer le flou/bruit tant que `N` est petit) | `WER` `< 0.50` sur `train` et `< 0.75–0.85` sur `val/test` avant Stage 7 | Évite un décalage de domaine artificiel entre l'entraînement bruité et l'évaluation nette. |
+
+### Ordre d'exécution pragmatique
+
+1. **Valider d'abord le couple `hidden_dim=192`, `lr=0.003` sur le corpus existant (`pl` et `vi`)** avec davantage d'époques (`120` époques, `--patience 35`) pour observer si `len_ratio` remonte au-dessus de `0.80` et si les répétitions (`a a e`, `hi đi`) diminuent.
+2. **Enrichir les générateurs `gen_pl` et `gen_vi`** dans `scripts/gen_synth_lang.sh` (plus de lignes d'entraînement, meilleure variété de positions/tailles sans dégrader la lisibilité des diacritiques vietnamiens et polonais) tout en conservant `check_no_overlap`.
+3. **Fixer un seuil de sortie de phase ligne** (par exemple `CER <= 0.15–0.20` et `WER <= 0.45` sur `train`, avec `val/test` en progression nette et `len_ratio ~ 0.95`) avant d'ouvrir l'étape 7 (PDF).
