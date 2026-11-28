@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     ".",
     "crates/oel-ocr-core",
+    "crates/oel-ocr-eval",
 ]
 
 [package]
