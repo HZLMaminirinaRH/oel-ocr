@@ -166,6 +166,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "oel-ocr-eval"
+version = "0.1.0"
+
+[[package]]
 name = "png"
 version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
