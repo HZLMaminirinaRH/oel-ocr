@@ -116,3 +116,28 @@ cargo run --release -- eval 2 data/lines/val.tsv data/val-eval.jsonl data/model.
 1. **Valider d'abord le couple `hidden_dim=192`, `lr=0.003` sur le corpus existant (`pl` et `vi`)** avec davantage d'époques (`120` époques, `--patience 35`) pour observer si `len_ratio` remonte au-dessus de `0.80` et si les répétitions (`a a e`, `hi đi`) diminuent.
 2. **Enrichir les générateurs `gen_pl` et `gen_vi`** dans `scripts/gen_synth_lang.sh` (plus de lignes d'entraînement, meilleure variété de positions/tailles sans dégrader la lisibilité des diacritiques vietnamiens et polonais) tout en conservant `check_no_overlap`.
 3. **Fixer un seuil de sortie de phase ligne** (par exemple `CER <= 0.15–0.20` et `WER <= 0.45` sur `train`, avec `val/test` en progression nette et `len_ratio ~ 0.95`) avant d'ouvrir l'étape 7 (PDF).
+
+---
+
+## Méthode de débogage prioritaire (`oel-ocr1`)
+
+Avant toute recherche d'hyperparamètres ou entraînement long (notamment sur `vi` ou d'autres langues), valider le pipeline dans cet ordre :
+
+1. **Cas de référence unique (3 à 5 lignes annotées) :** inclure caractères simples, espaces et au moins un caractère accentué (mettre `vi` en pause pendant ce diagnostic). Conserver pour chaque ligne : image, transcription cible, identifiants encodés, logits décodés, prédiction finale et représentations échappant les caractères invisibles.
+2. **Tests unitaires isolés & surapprentissage sur mini-lot :**
+   * **Encodeur :** vérifier `texte -> identifiants -> texte` sur la transcription normalisée.
+   * **Décodeur CTC :** valider répétitions, blancs et espaces sur séquences synthétiques.
+   * **Métriques & deltas :** vérifier `CER = 0` / `WER = 0` sur identique, cas d'insertion/suppression/substitution, et la convention de signe (`d_mots = prédiction - référence` ; négatif = moins de mots prédits).
+   * **Mini-lot fixe :** vérifier une chute nette de la perte et du CER sur quelques lignes fixes ; en cas d'échec, auditer encodage des labels, longueurs CTC, `blank`, appariement image-texte ou boucle d'entraînement avant le décodage avancé.
+3. **Inspection trame par trame :** sur une ligne en erreur, comparer les probabilités des classes pertinentes (`blank`, espace, caractères cibles) pour séparer un défaut amont (modèle/entrées) d'un défaut aval (mapping/décodage).
+4. **Protocole d'évaluation gelé :** garder normalisation, décodeur et identifiants de lignes identiques ; rapporter les scores par ligne et les comptes d'insertions, suppressions et substitutions sans trancher sur de faibles écarts sur petits ensembles (`val`/`test`).
+5. **Un seul paramètre à la fois :** comparer d'abord les décodeurs, puis la pénalité d'espaces, puis le taux d'apprentissage en conservant prédictions brutes et paramètres exacts.
+
+* **Extraits compacts de diagnostic :** fournir systématiquement (1) une paire référence/prédiction brute, (2) la formule de `cer_sans_esp`, (3) la définition de `d_esp`/`d_mots`, et (4) le collapse CTC.
+* **Périmètre & étape 7 (PDF) :** pas de benchmark comparatif avec `tesseract-ocr` (moteur Rust pur) ; l'étape 7 (PDF) reste reportée tant que la convergence ligne par ligne n'est pas validée sur l'ensemble des langues cibles.
+
+## Stratégie de crate Rust réutilisable & publication
+
+* **Isolation & périmètre :** extraire des briques petites, autonomes et testables sans le reste du moteur (ex. normalisation/encodage, décodage CTC, métriques CER/WER, validation de jeux de données). Exclure poids de modèles et grands corpus du paquet publié.
+* **Qualité & reproductibilité :** fournir exemples reproductibles, tests (espaces, accents, répétitions CTC, prédictions vides), documentation des données (provenance, format, droits), métadonnées complètes dans `Cargo.toml` (description, licence, dépôt, README, mots-clés, catégories), guide méthodologique et politique de marque distincte de la licence du code.
+* **Checklist avant publication (`crates.io`) :** exécuter `cargo fmt --all -- --check`, `cargo test --workspace`, `cargo clippy --all-targets -- -D warnings`, `cargo package --list` et `cargo publish --dry-run` avant toute publication initiale modeste avec changelog et tag Git correspondant.
