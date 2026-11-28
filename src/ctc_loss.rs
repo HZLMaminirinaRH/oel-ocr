@@ -1,4 +1,4 @@
-use crate::alphabet::CTC_BLANK_ID;
+use oel_ocr_core::alphabet::CTC_BLANK_ID;
 
 const NEG_INF: f64 = f64::NEG_INFINITY;
 

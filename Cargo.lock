@@ -152,8 +152,16 @@ version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
  "image",
+ "oel-ocr-core",
  "serde",
  "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "oel-ocr-core"
+version = "0.1.0"
+dependencies = [
  "unicode-normalization",
 ]
 

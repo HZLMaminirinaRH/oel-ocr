@@ -1,8 +1,6 @@
-mod alphabet;
-mod ctc;
+use oel_ocr_core::{alphabet, ctc, script_profile};
 mod ctc_loss;
 mod model;
-mod script_profile;
 
 use crossbeam_channel::bounded;
 use image::{ImageReader, imageops};

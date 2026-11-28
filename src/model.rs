@@ -1,4 +1,5 @@
-use crate::{alphabet, ctc_loss};
+use crate::ctc_loss;
+use oel_ocr_core::alphabet;
 use std::{
     fs::File,
     io::{BufReader, BufWriter, Read, Write},
